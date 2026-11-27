@@ -1272,7 +1272,13 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		// space is top-left, so the Y translation is mirrored. The extra
 		// (pageHeight mod tile height) keeps the tile grid phase-aligned with
 		// the top edge, so the first visible tile row is not clipped.
-		objectsFlow.writeReal(-flatMatrix[5] + pageHeight % (height * flatMatrix[3]));
+		// A matrix with no vertical scale (a pattern turned a quarter: Inkscape's
+		// filters.svg, 2026-11-28) has no such period: pageHeight % 0 was NaN,
+		// written into the PDF. Taking whole tiles off changes nothing, so then
+		// the plain mirror is written.
+		final double period = height * flatMatrix[3];
+		objectsFlow.writeReal(-flatMatrix[5]
+				+ (period != 0 && Double.isFinite(period) ? pageHeight % period : pageHeight));
 		objectsFlow.endArray();
 		objectsFlow.lineBreak();
 
