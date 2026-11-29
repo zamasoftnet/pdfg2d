@@ -246,7 +246,8 @@ public class FontManagerImpl implements FontManager, Closeable {
 	protected class CharacterHandler implements TextShaper {
 		private GlyphHandler glyphHandler;
 
-		private final char[] ch = new char[12];
+		/** The characters of the pending glyph; a long ligature (getLongLigature) replaces it with a larger one. */
+		private char[] ch = new char[12];
 
 		private int charOffset;
 
@@ -329,6 +330,9 @@ public class FontManagerImpl implements FontManager, Closeable {
 				this.initFont();
 			}
 
+			// The word whose font is chosen for the whole of it, as indexes of this call
+			int wordEnd = 0;
+			int wordFont = -1;
 			for (int k = 0; k < len; ++k) {
 				this.charOffset = charOffset + k;
 				char c = ch[k + off];
@@ -345,6 +349,28 @@ public class FontManagerImpl implements FontManager, Closeable {
 					}
 				}
 
+				// One font for a word (2026-11-29): a Latin, Greek or Cyrillic word is set in the first font that has
+				// all of its letters. Each character took the first font that has it, so with Arial as the base-14
+				// Helvetica (WinAnsi only) the Vietnamese letters of a word (ễ, ượ) came from the next font, Myriad
+				// Pro, in the middle of the word. When no font has the whole word, its letters still go one by one.
+				if (k >= wordEnd && ls == 0 && isWordLetter(c)) {
+					wordEnd = k + 1;
+					while (wordEnd < len && isWordLetter(ch[off + wordEnd])) {
+						++wordEnd;
+					}
+					wordFont = this.fontForWord(ch, off + k, wordEnd - k);
+				}
+				final boolean inWord = k < wordEnd && wordFont != -1;
+				if (inWord) {
+					final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(wordFont);
+					if (metrics != this.fontMetrics) {
+						this.glyphBreak();
+						this.fontMetrics = metrics;
+					}
+					this.fontBound = wordFont;
+					this.zw = false;
+				}
+
 				// Create text run range
 				if (this.fontMetrics.canDisplay(cc)) {
 					if (cc >= 0x200B && cc <= 0x200D) {
@@ -354,7 +380,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.glyphBreak();
 					this.initFont();
 				}
-				if (!this.zw) {
+				if (!this.zw && !inWord) {
 					// Switch to a higher-priority font if available
 					for (int j = 0; j < this.fontBound; ++j) {
 						FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(j);
@@ -377,6 +403,28 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.pgid = -1;
 					this.len = 0;
 					this.glyphHandler.startTextRun(this.charOffset, this.fontStyle, this.fontMetrics);
+				}
+
+				// A ligature of three or more characters starting here (2026-11-29): an icon font's name such as
+				// navigate_before is one glyph with no shorter ligature on the way, so the pairs below never reach it
+				if (ls == 0 && !this.zw && k + 1 < len) {
+					final long longLig = this.fontMetrics.getLongLigature(gid, ch, k + off + 1, len - k - 1);
+					if (longLig != -1) {
+						final int count = (int) longLig;
+						if (this.gid != -1) {
+							this.glyph();
+						}
+						this.glyphOffset = this.charOffset;
+						if (this.ch.length < count) {
+							this.ch = new char[count];
+						}
+						System.arraycopy(ch, k + off, this.ch, 0, count);
+						this.len = (byte) count;
+						this.pgid = this.gid;
+						this.gid = (int) (longLig >>> 32);
+						k += count - 1;
+						continue;
+					}
 				}
 
 				// Check for ligature
@@ -426,10 +474,46 @@ public class FontManagerImpl implements FontManager, Closeable {
 			this.glyphHandler.glyph(this.glyphOffset, this.ch, 0, this.len, this.gid);
 		}
 
+		/**
+		 * The first font of the list that has every character of a word, or -1. The space and missing-glyph fonts at the
+		 * end of the list (getFontListMetrics) are not candidates: the missing-glyph font "has" every character.
+		 */
+		private int fontForWord(final char[] ch, final int off, final int len) {
+			fonts: for (int j = 0; j < this.fontListMetrics.getLength() - 2; ++j) {
+				final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(j);
+				for (int i = 0; i < len; ++i) {
+					if (!metrics.canDisplay(ch[off + i])) {
+						continue fonts;
+					}
+				}
+				return j;
+			}
+			return -1;
+		}
+
 		private void endRun() {
 			assert this.outOfRun == false;
 			this.glyphHandler.endTextRun();
 			this.outOfRun = true;
+		}
+
+		/** A letter or combining mark of a script written with spaces between words (Latin, Greek, Cyrillic). */
+		private static boolean isWordLetter(final char c) {
+			if (c < 0x80) {
+				return (c | 0x20) >= 'a' && (c | 0x20) <= 'z';
+			}
+			switch (Character.getType(c)) {
+				case Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER,
+						Character.MODIFIER_LETTER, Character.OTHER_LETTER, Character.NON_SPACING_MARK,
+						Character.COMBINING_SPACING_MARK:
+					break;
+				default:
+					return false;
+			}
+			return switch (Character.UnicodeScript.of(c)) {
+				case LATIN, GREEK, CYRILLIC, INHERITED -> true;
+				default -> false;
+			};
 		}
 
 		private void initFont() {

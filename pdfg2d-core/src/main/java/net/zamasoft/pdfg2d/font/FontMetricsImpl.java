@@ -177,6 +177,19 @@ public class FontMetricsImpl implements FontMetrics {
 	}
 
 	/**
+	 * Returns the ligature of three or more characters starting with a character (Font#getLongLigature).
+	 *
+	 * @param gid the glyph ID of the first character
+	 * @param ch  the characters
+	 * @param off the index of the character after the first
+	 * @param len the characters available from {@code off}
+	 * @return the ligature glyph ID in the high 32 bits and its length in characters in the low ones, or -1
+	 */
+	public long getLongLigature(final int gid, final char[] ch, final int off, final int len) {
+		return this.getFont().getLongLigature(gid, ch, off, len, this.features);
+	}
+
+	/**
 	 * Returns whether the given character can be displayed by this font.
 	 *
 	 * @param c the character code

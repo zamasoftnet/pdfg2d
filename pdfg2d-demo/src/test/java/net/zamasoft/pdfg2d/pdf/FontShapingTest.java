@@ -111,6 +111,21 @@ public class FontShapingTest {
 		return shaped;
 	}
 
+	/**
+	 * A ligature of three components with no pair on the way (the font has f + f + i, not ff + i) is one glyph
+	 * (2026-11-29): only pairs were read, so ffi was two glyphs and an icon font's name stayed letters.
+	 */
+	@Test
+	public void testThreeComponentLigature() throws Exception {
+		final var fontManager = fontManager();
+		final var offi = shape(fontManager, "offi");
+		assertEquals(2, offi.length(), "o and the ffi ligature");
+		assertEquals(List.of(0, 1), offi.clusters());
+		assertEquals(1, shape(fontManager, "ffl").length());
+		// the glyph after the ligature still starts its own cluster
+		assertEquals(List.of(0, 3), shape(fontManager, "ffio").clusters());
+	}
+
 	@Test
 	public void testGsubLigatureReducesGlyphCount() throws Exception {
 		final var fontManager = fontManager();

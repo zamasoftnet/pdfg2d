@@ -127,6 +127,21 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		return this.getLigatureImpl(gid, cid, features);
 	}
 
+	/** A ligature of three or more characters, registered in the subset under its first character (2026-11-29). */
+	@Override
+	public long getLongLigature(final int gid, final char[] ch, final int off, final int len,
+			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+		if (gid <= 0) {
+			return -1;
+		}
+		final long found = this.gsubLongLigature(this.subset.sourceGid(gid), ch, off, len, features);
+		if (found == -1) {
+			return -1;
+		}
+		final int ligGid = this.addGID(this.gidToCid.get(gid), (int) (found >>> 32));
+		return ligGid <= 0 ? -1 : ((long) ligGid << 32) | (found & 0xFFFFFFFFL);
+	}
+
 	private int getLigatureImpl(int gid, int cid,
 			net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
 		if (gid == -1) {

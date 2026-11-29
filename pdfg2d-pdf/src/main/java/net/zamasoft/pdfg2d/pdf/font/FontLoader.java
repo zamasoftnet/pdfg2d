@@ -224,8 +224,15 @@ public final class FontLoader {
 				throw new IllegalArgumentException();
 		}
 
-		((AbstractFontSource) source).setItalic(face.fontStyle == Style.ITALIC);
-		((AbstractFontSource) source).setWeight(face.fontWeight);
+		// The configuration's italic and weight, when it gives them (2026-11-29): otherwise the font's own, which
+		// SystemCIDFontSource reads from its name. <all-system-fonts> and <font-dir> give none, and every font of
+		// them was upright and 400, so a family's bold face could stand for its regular one.
+		if (face.fontStyle == Style.ITALIC) {
+			((AbstractFontSource) source).setItalic(true);
+		}
+		if (face.fontWeight != Weight.W_400) {
+			((AbstractFontSource) source).setWeight(face.fontWeight);
+		}
 		((AbstractFontSource) source).setWidthClass(face.widthClass);
 
 		LOG.fine("System font: " + source);

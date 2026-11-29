@@ -161,6 +161,25 @@ public interface Font extends Serializable {
 	}
 
 	/**
+	 * Returns the ligature of three or more characters that starts with a character and goes on with the characters
+	 * after it (2026-11-29). Pairs come from {@link #getLigature(int, int, FontFeatureSet)} one character at a time;
+	 * a longer ligature without the shorter ones on the way (an icon font's names) needs the whole sequence.
+	 *
+	 * @param gid      the glyph ID of the first character (toGID)
+	 * @param ch       the characters
+	 * @param off      the index in {@code ch} of the character after the first
+	 * @param len      the characters available from {@code off}
+	 * @param features the feature settings (never {@code null})
+	 * @return the ligature glyph ID in the high 32 bits and the characters it takes, with the first, in the low 32
+	 *         bits, or -1 if none
+	 * @since 1.3
+	 */
+	public default long getLongLigature(final int gid, final char[] ch, final int off, final int len,
+			final FontFeatureSet features) {
+		return -1;
+	}
+
+	/**
 	 * Draws the text run to the graphics context.
 	 * 
 	 * @param gc   the graphics context

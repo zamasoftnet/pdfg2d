@@ -1,0 +1,113 @@
+package net.zamasoft.pdfg2d.pdf;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import net.zamasoft.pdfg2d.demo.DemoUtils;
+import net.zamasoft.pdfg2d.gc.font.FontFace;
+import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
+import net.zamasoft.pdfg2d.gc.font.FontMetrics;
+import net.zamasoft.pdfg2d.gc.font.FontStyle;
+import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
+import net.zamasoft.pdfg2d.gc.font.FontStyle.Style;
+import net.zamasoft.pdfg2d.gc.font.FontStyle.Weight;
+import net.zamasoft.pdfg2d.gc.font.FontStyleImpl;
+import net.zamasoft.pdfg2d.gc.text.GlyphHandler;
+import net.zamasoft.pdfg2d.gc.text.TextControl;
+import net.zamasoft.pdfg2d.gc.text.TextLayoutHandler;
+import net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager;
+import net.zamasoft.pdfg2d.pdf.impl.PDFWriterImpl;
+import net.zamasoft.pdfg2d.pdf.params.PDFParams;
+import net.zamasoft.zstream.io.impl.StreamFragmentedOutput;
+import net.zamasoft.zstream.resolver.protocol.file.FileSource;
+
+/**
+ * A Latin word is set in one font (2026-11-29): the first font of the list that has all of its letters (coverage-a.ttf
+ * and coverage-b.ttf from make-coverage-fonts.py). Each character took the first font that has it, so a Vietnamese word
+ * in Arial (the base-14 Helvetica) took its plain letters from Helvetica and ễ, ượ from Myriad Pro.
+ */
+public class WordFontTest {
+	/** The font of each glyph, in order. */
+	private static List<String> fonts(final String s) throws Exception {
+		final var fsm = new PDFFontSourceManager();
+		for (final String[] f : new String[][] { { "coverage-a.ttf", "CoverageA" }, { "coverage-b.ttf", "CoverageB" } }) {
+			final var face = new FontFace();
+			face.src = new FileSource(DemoUtils.getResourceFile(f[0]));
+			face.fontFamily = FontFamilyList.create(f[1]);
+			fsm.addFontFace(face);
+		}
+		final var shaper = new PDFWriterImpl(new StreamFragmentedOutput(new ByteArrayOutputStream()),
+				PDFParams.createDefault().withFontSourceManager(fsm)).getFontManager().getTextShaper();
+		final List<String> fonts = new ArrayList<>();
+		shaper.setGlyphHandler(new GlyphHandler() {
+			private String font;
+
+			@Override
+			public void startTextRun(final int charOffset, final FontStyle fontStyle, final FontMetrics fontMetrics) {
+				this.font = fontMetrics.getFontSource().getFontName();
+			}
+
+			@Override
+			public void glyph(final int charOffset, final char[] ch, final int coff, final byte clen, final int gid) {
+				for (int i = 0; i < clen; ++i) {
+					fonts.add(this.font);
+				}
+			}
+
+			@Override
+			public void endTextRun() {
+				// nothing to do
+			}
+
+			@Override
+			public void control(final TextControl control) {
+				// none
+			}
+
+			@Override
+			public void flush() {
+				// nothing buffered
+			}
+
+			@Override
+			public void close() {
+				// nothing to release
+			}
+		});
+		shaper.fontStyle(new FontStyleImpl(new FontFamilyList(new net.zamasoft.pdfg2d.gc.font.FontFamily("CoverageA"),
+				new net.zamasoft.pdfg2d.gc.font.FontFamily("CoverageB")), 100, Style.NORMAL,
+				Weight.W_400, Direction.LTR, TextLayoutHandler.DEFAULT_FONT_POLICY));
+		final char[] text = s.toCharArray();
+		shaper.characters(0, text, 0, text.length);
+		shaper.close();
+		return fonts;
+	}
+
+	@Test
+	public void aWordTakesTheFirstFontThatHasAllOfIt() throws Exception {
+		assertEquals(List.of("CoverageB", "CoverageB", "CoverageB", "CoverageB", "CoverageB", "CoverageB"),
+				fonts("Nguyễn"));
+	}
+
+	@Test
+	public void plainWordsKeepTheFirstFont() throws Exception {
+		// "Nam" has no Vietnamese letter: the first font; the space too; "tr" + ư + "ờ"... only ư and ợ are in B
+		final var fonts = fonts("Nam được");
+		assertEquals("CoverageA", fonts.get(0));
+		assertEquals("CoverageA", fonts.get(2));
+		assertEquals("CoverageA", fonts.get(3));
+	}
+
+	@Test
+	public void aWordNoFontHasGoesLetterByLetter() throws Exception {
+		// đ (u+0111) is in neither font: the word "được" keeps the letters of each font, as before
+		final var fonts = fonts("được");
+		assertEquals("CoverageB", fonts.get(1));
+		assertEquals("CoverageA", fonts.get(3));
+	}
+}

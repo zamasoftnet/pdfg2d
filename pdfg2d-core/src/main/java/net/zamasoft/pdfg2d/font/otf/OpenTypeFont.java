@@ -75,6 +75,34 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 	private final net.zamasoft.pdfg2d.util.LongIntLookup hligLigatures;
 
 	/**
+	 * GSUB {@code rlig} pairs (required ligatures, always on; CSS cannot turn them off, 2026-11-29). Material Icons
+	 * keeps all of its icon names there, and they were not read.
+	 */
+	private final net.zamasoft.pdfg2d.util.LongIntLookup rligLigatures;
+
+	/**
+	 * GSUB ligatures of three or more components, per feature ({@code liga}, {@code clig}, {@code dlig},
+	 * {@code hlig}; null when the font has none): first glyph to its ligatures in GSUB order (2026-11-29). An icon
+	 * font (Material Icons) makes {@code navigate_before} one glyph of 15 components with no shorter ligature on the
+	 * way, and {@code ffi} in many text fonts has no {@code ff + i} pair: only pairs were read, and the name of the
+	 * icon was printed.
+	 */
+	private final java.util.Map<Integer, LongLigature[]>[] longLigatures;
+
+	/** The first glyphs of {@link #longLigatures}, so that a glyph that starts none costs one bit test. */
+	private final java.util.BitSet longLigatureFirsts;
+
+	private static final int[] LIGATURE_TAGS = { OpenTypeFont.TAG_RLIG, OpenTypeFont.TAG_LIGA, OpenTypeFont.TAG_CLIG,
+			OpenTypeFont.TAG_DLIG, OpenTypeFont.TAG_HLIG };
+
+	/** A ligature of three or more components: the font glyphs after the first one, and the ligature glyph. */
+	private record LongLigature(int[] rest, int glyph) {
+	}
+
+	/** The most characters a ligature takes (the glyph handler counts them in a byte). */
+	private static final int MAX_LIGATURE_LENGTH = 127;
+
+	/**
 	 * Cache of composed GSUB single-substitution plans per feature set
 	 * ({@code jp78}, {@code pwid}, ...). This font instance is shared per
 	 * source across all styles ({@code DefaultFontStore}), so the cache is
@@ -117,6 +145,9 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 		this.cligLigatures = buildLigatures(gsub, TAG_CLIG);
 		this.dligLigatures = buildLigatures(gsub, TAG_DLIG);
 		this.hligLigatures = buildLigatures(gsub, TAG_HLIG);
+		this.rligLigatures = buildLigatures(gsub, TAG_RLIG);
+		this.longLigatures = buildLongLigatures(gsub);
+		this.longLigatureFirsts = firstsOf(this.longLigatures);
 		final var gpos = (GposTable) ttfFont.getTable(Table.GPOS);
 		var kern = (gpos != null) ? gpos.collectKernPairPos() : List.<PairPos>of();
 		if (kern.isEmpty()) {
@@ -160,8 +191,8 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 	}
 
 	/** Packed ligature and vertical-substitution feature tags. */
-	private static final int TAG_LIGA = 0x6c696761, TAG_CLIG = 0x636c6967,
-			TAG_DLIG = 0x646c6967, TAG_HLIG = 0x686c6967;
+	static final int TAG_LIGA = 0x6c696761, TAG_CLIG = 0x636c6967,
+			TAG_DLIG = 0x646c6967, TAG_HLIG = 0x686c6967, TAG_RLIG = 0x726c6967;
 
 	/** Vertical-substitution feature tags (also read by {@link OpenTypeFontSource#hasVerticalLayout()}). */
 	static final int TAG_VRT2 = 0x76727432, TAG_VERT = 0x76657274;
@@ -634,7 +665,8 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 	 * @return the ligature's font glyph id, or -1
 	 */
 	protected final int gsubLigature(final int firstFontGid, final int secondFontGid) {
-		return findLigature(this.ligaLigatures, firstFontGid, secondFontGid);
+		final int required = findLigature(this.rligLigatures, firstFontGid, secondFontGid);
+		return required >= 0 ? required : findLigature(this.ligaLigatures, firstFontGid, secondFontGid);
 	}
 
 	/**
@@ -644,6 +676,12 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 	protected final int gsubLigature(final int firstFontGid, final int secondFontGid,
 			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
 		final long key = ((long) firstFontGid << 32) | (secondFontGid & 0xFFFFFFFFL);
+		{
+			final int gid = findLigature(this.rligLigatures, key);
+			if (gid >= 0) {
+				return gid;
+			}
+		}
 		if (isLigatureEnabled(TAG_LIGA, features)) {
 			final int gid = findLigature(this.ligaLigatures, key);
 			if (gid >= 0) {
@@ -668,10 +706,82 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 		return -1;
 	}
 
+	@Override
+	public long getLongLigature(final int gid, final char[] ch, final int off, final int len,
+			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+		return this.gsubLongLigature(gid, ch, off, len, features);
+	}
+
+	/**
+	 * The ligature of three or more components that starts with a character and goes on with the characters after
+	 * it, in font glyph ids: the ligature glyph in the high 32 bits, the characters it takes (with the first) in the
+	 * low ones, or -1. Features are tried in the order of {@link #gsubLigature(int, int, FontFeatureSet)}; within a
+	 * feature the first ligature of the first glyph that matches wins (the order of the font's ligature sets, longest
+	 * first by convention). Only characters of the basic plane are matched.
+	 *
+	 * @param first    the font glyph of the first character
+	 * @param ch       the characters
+	 * @param off      the index in {@code ch} of the character after the first
+	 * @param len      the characters available from {@code off}
+	 * @param features the feature settings, or null for {@code rlig} and {@code liga} alone
+	 * @return the ligature and its length, or -1
+	 */
+	protected final long gsubLongLigature(final int first, final char[] ch, final int off, final int len,
+			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+		if (this.longLigatureFirsts == null || len < 2 || first < 0 || !this.longLigatureFirsts.get(first)) {
+			return -1;
+		}
+		int[] next = null;
+		for (int t = 0; t < LIGATURE_TAGS.length; ++t) {
+			final var byFirst = this.longLigatures[t];
+			if (byFirst == null
+					|| (features == null ? t > 1 : !isLigatureEnabled(LIGATURE_TAGS[t], features))) {
+				continue;
+			}
+			final LongLigature[] candidates = byFirst.get(first);
+			if (candidates == null) {
+				continue;
+			}
+			for (final LongLigature lig : candidates) {
+				final int[] rest = lig.rest();
+				if (rest.length > len) {
+					continue;
+				}
+				if (next == null) {
+					next = new int[Math.min(len, MAX_LIGATURE_LENGTH - 1)];
+					java.util.Arrays.fill(next, -1);
+				}
+				boolean match = true;
+				for (int i = 0; i < rest.length && match; ++i) {
+					if (next[i] == -1) {
+						final char c = ch[off + i];
+						next[i] = Character.isSurrogate(c) ? 0 : this.fontGlyph(c, features);
+					}
+					match = next[i] == rest[i];
+				}
+				if (match) {
+					return ((long) lig.glyph() << 32) | (rest.length + 1);
+				}
+			}
+		}
+		return -1;
+	}
+
+	/** The font glyph of a character with the features and the vertical substitution, as toGID gives it here. */
+	private int fontGlyph(final int c, final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+		final var source = (OpenTypeFontSource) this.getFontSource();
+		int gid = source.getCmapFormat().mapCharCode(c);
+		if (features != null) {
+			gid = this.substituteFeatures(gid, features);
+		}
+		return this.substituteVertical(c, gid);
+	}
+
 	/** Package-visible for focused feature-policy tests. */
 	static boolean isLigatureEnabled(final int tag,
 			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
 		return switch (tag) {
+			case TAG_RLIG -> true;
 			case TAG_LIGA, TAG_CLIG -> features.value(tag) != 0;
 			case TAG_DLIG, TAG_HLIG -> features.value(tag) > 0;
 			default -> false;
@@ -777,6 +887,55 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 	 * Longer ligatures are formed incrementally by the shaper through the
 	 * intermediate ligatures that fonts conventionally also define.
 	 */
+	private static java.util.BitSet firstsOf(final java.util.Map<Integer, LongLigature[]>[] all) {
+		if (all == null) {
+			return null;
+		}
+		final var firsts = new java.util.BitSet();
+		for (final var byFirst : all) {
+			if (byFirst != null) {
+				for (final int first : byFirst.keySet()) {
+					firsts.set(first);
+				}
+			}
+		}
+		return firsts;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static java.util.Map<Integer, LongLigature[]>[] buildLongLigatures(final GsubTable gsub) {
+		if (gsub == null) {
+			return null;
+		}
+		final int[] tags = LIGATURE_TAGS;
+		final java.util.Map<Integer, LongLigature[]>[] all = new java.util.Map[tags.length];
+		boolean any = false;
+		for (int t = 0; t < tags.length; ++t) {
+			final var map = new HashMap<Integer, java.util.List<LongLigature>>();
+			for (final var subst : gsub.collectLigatures(tags[t])) {
+				final var firstGlyphs = subst.coverage().getGlyphIds();
+				for (int i = 0; i < firstGlyphs.length && i < subst.getLigatureSetCount(); i++) {
+					for (final var lig : subst.getLigatureSet(i).ligatures()) {
+						final int[] rest = lig.components();
+						if (rest.length >= 2 && rest.length < MAX_LIGATURE_LENGTH) {
+							map.computeIfAbsent(firstGlyphs[i], k -> new java.util.ArrayList<>())
+									.add(new LongLigature(rest.clone(), lig.ligGlyph()));
+						}
+					}
+				}
+			}
+			if (!map.isEmpty()) {
+				final var byFirst = new HashMap<Integer, LongLigature[]>(map.size() * 2);
+				for (final var e : map.entrySet()) {
+					byFirst.put(e.getKey(), e.getValue().toArray(new LongLigature[0]));
+				}
+				all[t] = byFirst;
+				any = true;
+			}
+		}
+		return any ? all : null;
+	}
+
 	private static net.zamasoft.pdfg2d.util.LongIntLookup buildLigatures(final GsubTable gsub, final int tag) {
 		if (gsub == null) {
 			return null;

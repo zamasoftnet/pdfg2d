@@ -49,7 +49,21 @@ public class JapaneseBreakingRulesWordTest {
 
 	@Test
 	public void ideographsKanaHangulFullWidthAndThaiStillBreak() {
-		assertBreakable("漢字", "かな", "カナ", "서울", "ＡＢＣ", "１２", "กรุงเทพ");
+		assertBreakable("漢字", "かな", "カナ", "서울", "ＡＢＣ", "１２", "กรง");
+	}
+
+	/**
+	 * A Thai, Lao or Khmer syllable is not split (2026-11-29): a vowel or tone mark, a following vowel letter, and the
+	 * consonant after a preposed vowel or a coeng stay together (a line of กรุงเทพมหานคร started with ุ or ื).
+	 * Between syllables a line still breaks.
+	 */
+	@Test
+	public void thaiLaoKhmerSyllablesStayWhole() {
+		// consonant + below vowel, + above vowel + tone mark, + sara am, + sara aa; preposed sara e + consonant
+		assertWhole("รุ", "มื่", "ทำ", "หา", "เท", "ไป", "ເລ", "ກາ", "ក្រ");
+		assertBreakable("งเ", "พม", "าน");
+		// a kana voicing mark written as a combining character stays too
+		assertWhole("が");
 	}
 
 	@Test

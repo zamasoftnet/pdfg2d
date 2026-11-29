@@ -38,18 +38,35 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 
 	protected Panose panose = null;
 
+	/**
+	 * The languages whose family names are aliases too (2026-11-29): a Japanese font's family is 游明朝 or ＭＳ 明朝
+	 * in Japanese, and only the name in the default locale was registered, so a document asking for the Japanese name
+	 * found no font.
+	 */
+	private static final java.util.Locale[] NAME_LOCALES = { java.util.Locale.ENGLISH, java.util.Locale.JAPANESE,
+			java.util.Locale.SIMPLIFIED_CHINESE, java.util.Locale.TRADITIONAL_CHINESE, java.util.Locale.KOREAN };
+
 	public SystemCIDFontSource(Font awtFont) {
 		this.awtFont = awtFont = awtFont.deriveFont(1000f);
 		this.fontName = awtFont.getFontName();
-		this.aliases = new String[] { awtFont.getFamily(), awtFont.getPSName() };
-		this.setItalic(awtFont.isItalic());
-		Float weight = (Float) awtFont.getAttributes().get(TextAttribute.WEIGHT);
-		double rweight;
-		if (weight != null) {
-			rweight = Math.max(weight.doubleValue(), TextAttribute.WEIGHT_EXTRA_LIGHT.doubleValue());
-		} else {
-			rweight = TextAttribute.WEIGHT_MEDIUM.doubleValue();
+		final java.util.Set<String> names = new java.util.LinkedHashSet<>();
+		names.add(awtFont.getFamily());
+		names.add(awtFont.getPSName());
+		for (final java.util.Locale locale : NAME_LOCALES) {
+			names.add(awtFont.getFamily(locale));
 		}
+		names.remove(null);
+		this.aliases = names.toArray(new String[0]);
+		final String style = styleName(awtFont);
+		this.setItalic(awtFont.isItalic() || style.contains("italic") || style.contains("oblique"));
+		Float weight = (Float) awtFont.getAttributes().get(TextAttribute.WEIGHT);
+		if (weight == null) {
+			// A font AWT reads from a file says nothing of its weight: every one was 500, and a family's regular,
+			// light and bold faces were one (Yu Gothic's normal weight took YuGothic-Bold). Read it from the name
+			this.setWeight(weightOfStyle(style));
+			return;
+		}
+		double rweight = Math.max(weight.doubleValue(), TextAttribute.WEIGHT_EXTRA_LIGHT.doubleValue());
 		rweight = Math.min(rweight, TextAttribute.WEIGHT_ULTRABOLD.doubleValue());
 		rweight = (rweight - TextAttribute.WEIGHT_EXTRA_LIGHT.doubleValue())
 				/ (TextAttribute.WEIGHT_ULTRABOLD.doubleValue() - TextAttribute.WEIGHT_EXTRA_LIGHT.doubleValue());
@@ -72,6 +89,53 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 		} else {
 			this.setWeight(Weight.W_900);
 		}
+	}
+
+	/**
+	 * The style part of a font's name, in lower case without spaces or hyphens: its English full name after the
+	 * family name ("Yu Gothic Bold" → "bold"), or the PostScript name after its last hyphen ("URWBookman-Demi" →
+	 * "demi"). Not the family name: "Blackadder ITC" is not black.
+	 */
+	static String styleName(final Font awtFont) {
+		final String full = awtFont.getFontName(java.util.Locale.ENGLISH);
+		final String family = awtFont.getFamily(java.util.Locale.ENGLISH);
+		String style = full != null && family != null && full.startsWith(family) ? full.substring(family.length())
+				: "";
+		if (style.isBlank()) {
+			final String ps = awtFont.getPSName();
+			final int hyphen = ps == null ? -1 : ps.lastIndexOf('-');
+			style = hyphen > 0 ? ps.substring(hyphen + 1) : "";
+		}
+		return style.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]", "");
+	}
+
+	/** The weight a style name says (Thin 100 … Black 900), 400 when it says none. */
+	static Weight weightOfStyle(final String style) {
+		if (style.contains("black")) {
+			return Weight.W_900;
+		}
+		if (style.contains("extrabold") || style.contains("ultrabold") || style.contains("heavy")) {
+			return Weight.W_800;
+		}
+		if (style.contains("semibold") || style.contains("demibold") || style.contains("demi")) {
+			return Weight.W_600;
+		}
+		if (style.contains("bold")) {
+			return Weight.W_700;
+		}
+		if (style.contains("extralight") || style.contains("ultralight")) {
+			return Weight.W_200;
+		}
+		if (style.contains("thin") || style.contains("hairline")) {
+			return Weight.W_100;
+		}
+		if (style.contains("light")) {
+			return Weight.W_300;
+		}
+		if (style.contains("medium")) {
+			return Weight.W_500;
+		}
+		return Weight.W_400;
 	}
 
 	public Direction getDirection() {

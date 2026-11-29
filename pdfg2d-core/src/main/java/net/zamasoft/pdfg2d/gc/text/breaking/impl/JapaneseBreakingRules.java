@@ -130,6 +130,9 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 		if (GYOTO_KINSOKU_EX.indexOf(c) != -1) {
 			return CharacterSet.NOTHING;
 		}
+		if (THAI_LAO_FOLLOWING_VOWELS.indexOf(c) != -1) {
+			return CharacterSet.ALL;
+		}
 		final int type = Character.getType(c);
 
 		return switch (type) {
@@ -138,9 +141,26 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 				// Characters required before closing parenthesis, delimiters, modifier letters,
 				// or modifier symbols.
 				CharacterSet.ALL;
+			case Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK ->
+				// A combining mark stays with the letter before it (UAX #14 LB9, 2026-11-29). The marks of the scripts
+				// written with spaces were kept by isWordCharacter; a Thai vowel or tone mark started a line on its own.
+				CharacterSet.ALL;
 			default -> CharacterSet.NOTHING;
 		};
 	}
+
+	/**
+	 * The Thai and Lao vowels written after the consonant as letters of their own (sara a, sara aa, sara am,
+	 * lakkhangyao; Lao a, aa, am): a syllable does not start with them, so a line does not either (2026-11-29).
+	 */
+	private static final String THAI_LAO_FOLLOWING_VOWELS = "ะาำๅະາຳ";
+
+	/**
+	 * The letters that join the one after them: the Thai and Lao vowels written before the consonant they follow in
+	 * speech (sara e, ae, o, ai maimuan, ai maimalai; Lao e, ei, o, ay, ai), the Khmer coeng and the Myanmar virama
+	 * that stacks the next consonant (2026-11-29). A line ended after them, apart from their consonant.
+	 */
+	private static final String JOINS_NEXT = "เแโใไເແໂໃໄ្္";
 
 	/**
 	 * Line-end prohibition processing. SPEC JIS-X4051 7.4
@@ -179,6 +199,9 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 				case Character.START_PUNCTUATION:
 					// Some character is required after an opening parenthesis.
 					return CharacterSet.ALL;
+			}
+			if (JOINS_NEXT.indexOf(c) != -1) {
+				return CharacterSet.ALL;
 			}
 			// Dash, etc.
 			if (c == '─' || c == '“') {

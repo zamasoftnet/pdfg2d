@@ -174,4 +174,10 @@ class OpenTypeCIDIdentityFont extends OpenTypeFont implements PDFFont {
 	public int getLigature(int gid, int cid, net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
 		return -1;
 	}
+
+	@Override
+	public long getLongLigature(final int gid, final char[] ch, final int off, final int len,
+			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+		return -1;
+	}
 }

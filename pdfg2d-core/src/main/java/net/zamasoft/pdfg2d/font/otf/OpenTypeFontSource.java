@@ -120,6 +120,9 @@ public class OpenTypeFontSource extends AbstractFontSource {
 	/** Result of {@link #hasVerticalLayout()} (null if not yet computed). */
 	private transient volatile Boolean verticalLayout;
 
+	/** The glyphs an {@code rlig}, {@code liga} or {@code clig} ligature is made of (null if not yet computed). */
+	private transient volatile java.util.BitSet ligatureGlyphs;
+
 	protected Panose panose;
 
 	protected final Direction direction;
@@ -698,6 +701,13 @@ public class OpenTypeFontSource extends AbstractFontSource {
 	 * Excludes whitespace, control, and format characters, which normally have no glyph.
 	 * </p>
 	 *
+	 * <p>
+	 * An empty glyph that an {@code rlig}, {@code liga} or {@code clig} ligature is made of is there to be joined
+	 * (2026-11-29): an icon font (Material Icons) maps the letters of its icon names to a single point and draws
+	 * {@code navigate_before} as one required ligature. Its letters went to the next font, so the name was printed
+	 * in it.
+	 * </p>
+	 *
 	 * @param gid glyph ID returned by cmap
 	 * @param c   original character
 	 * @return {@code true} if the glyph is absent and its absence is invalid for the character
@@ -718,12 +728,40 @@ public class OpenTypeFontSource extends AbstractFontSource {
 		}
 		try {
 			final var glyph = this.getOpenTypeFont().getGlyph(gid);
-			return glyph == null || glyph.isBlank();
+			return (glyph == null || glyph.isBlank()) && !this.isLigatureGlyph(gid);
 		} catch (final RuntimeException e) {
 			// Do not exclude a font because its glyph cannot be read (select it as before).
 			LOG.log(Level.FINE, "Failed to read a glyph: " + this.file, e);
 			return false;
 		}
+	}
+
+	/** Whether a glyph begins or is part of a ligature that is on by default ({@code rlig}, {@code liga}, {@code clig}). */
+	private boolean isLigatureGlyph(final int gid) {
+		java.util.BitSet glyphs = this.ligatureGlyphs;
+		if (glyphs == null) {
+			glyphs = new java.util.BitSet();
+			final var gsub = (net.zamasoft.pdfg2d.font.table.GsubTable) this.getOpenTypeFont().getTable(Table.GSUB);
+			if (gsub != null) {
+				for (final int tag : new int[] { net.zamasoft.pdfg2d.font.otf.OpenTypeFont.TAG_RLIG,
+						net.zamasoft.pdfg2d.font.otf.OpenTypeFont.TAG_LIGA,
+						net.zamasoft.pdfg2d.font.otf.OpenTypeFont.TAG_CLIG }) {
+					for (final var subst : gsub.collectLigatures(tag)) {
+						final int[] firsts = subst.coverage().getGlyphIds();
+						for (int i = 0; i < firsts.length && i < subst.getLigatureSetCount(); i++) {
+							glyphs.set(firsts[i]);
+							for (final var lig : subst.getLigatureSet(i).ligatures()) {
+								for (final int component : lig.components()) {
+									glyphs.set(component);
+								}
+							}
+						}
+					}
+				}
+			}
+			this.ligatureGlyphs = glyphs;
+		}
+		return glyphs.get(gid);
 	}
 
 	/**
