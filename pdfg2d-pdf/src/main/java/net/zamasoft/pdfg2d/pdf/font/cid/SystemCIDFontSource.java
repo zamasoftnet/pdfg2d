@@ -55,6 +55,9 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 		for (final java.util.Locale locale : NAME_LOCALES) {
 			names.add(awtFont.getFamily(locale));
 		}
+		for (final String family : names.toArray(new String[0])) {
+			names.add(familyWithoutWeight(family));
+		}
 		names.remove(null);
 		this.aliases = names.toArray(new String[0]);
 		final String style = styleName(awtFont);
@@ -92,15 +95,65 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 	}
 
 	/**
-	 * The style part of a font's name, in lower case without spaces or hyphens: its English full name after the
-	 * family name ("Yu Gothic Bold" → "bold"), or the PostScript name after its last hyphen ("URWBookman-Demi" →
-	 * "demi"). Not the family name: "Blackadder ITC" is not black.
+	 * The weight words a family name may end with, in lower case without spaces or hyphens (2026-11-29). Windows gives
+	 * the faces other than regular, bold and their italics a family of their own (Yu Mincho Demibold, Yu Gothic Light,
+	 * BIZ UDMincho Medium), and AWT gives that name, not the typographic family the faces share: 游明朝 in bold took
+	 * the regular face, and BIZ UDMincho, which has only a medium face, was not found at all.
+	 */
+	private static final java.util.Set<String> WEIGHT_WORDS = java.util.Set.of("thin", "hairline", "extralight",
+			"ultralight", "light", "semilight", "demilight", "medium", "semibold", "demibold", "demi", "bold",
+			"extrabold", "ultrabold", "heavy", "black", "extrablack", "ultrablack");
+
+	/**
+	 * The family name without the weight words it ends with ("Yu Mincho Demibold" → "Yu Mincho", "Gill Sans Ultra
+	 * Bold" → "Gill Sans"), null when it ends with none or is nothing else ("Blackadder ITC", "Bahnschrift SemiLight
+	 * SemiCondensed": a width word last keeps the name as it is, or the condensed faces would join the normal ones).
+	 */
+	static String familyWithoutWeight(final String family) {
+		if (family == null) {
+			return null;
+		}
+		final String[] words = family.trim().split("\\s+");
+		final int end = weightWordsStart(words);
+		return end == words.length ? null : String.join(" ", java.util.Arrays.copyOf(words, end));
+	}
+
+	/** Where the weight words the family name ends with start, the number of words when there are none. */
+	private static int weightWordsStart(final String[] words) {
+		int end = words.length;
+		while (end > 1) {
+			// two words first: "Ultra Bold" is one weight, not "Ultra" before bold
+			if (end > 2 && WEIGHT_WORDS.contains(styleWord(words[end - 2] + words[end - 1]))) {
+				end -= 2;
+			} else if (WEIGHT_WORDS.contains(styleWord(words[end - 1]))) {
+				--end;
+			} else {
+				break;
+			}
+		}
+		return end;
+	}
+
+	private static String styleWord(final String word) {
+		return word.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]", "");
+	}
+
+	/**
+	 * The style part of a font's name, in lower case without spaces or hyphens: the weight words its family name ends
+	 * with ("Yu Mincho Demibold" → "demibold") and its English full name after the family name ("Yu Gothic Bold" →
+	 * "bold"), or, when both are empty, the PostScript name after its last hyphen ("URWBookman-Demi" → "demi"). Not
+	 * the rest of the family name: "Blackadder ITC" is not black.
 	 */
 	static String styleName(final Font awtFont) {
 		final String full = awtFont.getFontName(java.util.Locale.ENGLISH);
 		final String family = awtFont.getFamily(java.util.Locale.ENGLISH);
 		String style = full != null && family != null && full.startsWith(family) ? full.substring(family.length())
 				: "";
+		if (family != null) {
+			final String[] words = family.trim().split("\\s+");
+			final int start = weightWordsStart(words);
+			style = String.join("", java.util.Arrays.copyOfRange(words, start, words.length)) + style;
+		}
 		if (style.isBlank()) {
 			final String ps = awtFont.getPSName();
 			final int hyphen = ps == null ? -1 : ps.lastIndexOf('-');

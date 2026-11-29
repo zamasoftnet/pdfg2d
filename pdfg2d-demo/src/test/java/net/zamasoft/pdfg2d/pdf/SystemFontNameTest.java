@@ -34,6 +34,42 @@ public class SystemFontNameTest {
 		assertEquals(false, source.isItalic());
 	}
 
+	/**
+	 * Windows names Yu Mincho's demibold face's family "Yu Mincho Demibold", and AWT gives only that name: the face is
+	 * found as the family without the weight word too, at the weight the word says, italic or not (2026-11-29).
+	 */
+	@Test
+	public void weightWordsEndingAFamilyName() throws Exception {
+		for (final String[] c : new String[][] { { "weightfamily-demibold.ttf", "false" },
+				{ "weightfamily-demibold-italic.ttf", "true" } }) {
+			final java.awt.Font awt;
+			try (InputStream in = new FileInputStream(DemoUtils.getResourceFile(c[0]))) {
+				awt = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in);
+			}
+			final var source = new SystemEmbeddedCIDFontSource(awt);
+			final var aliases = Arrays.asList(source.getAliases());
+			assertTrue(aliases.contains("WeightFamily Demibold"), aliases::toString);
+			assertTrue(aliases.contains("WeightFamily"), aliases::toString);
+			assertEquals(Weight.W_600, source.getWeight(), c[0]);
+			assertEquals(Boolean.parseBoolean(c[1]), source.isItalic(), c[0]);
+		}
+	}
+
+	@Test
+	public void familiesWithoutWeightWords() throws Exception {
+		final var strip = Class.forName("net.zamasoft.pdfg2d.pdf.font.cid.SystemCIDFontSource")
+				.getDeclaredMethod("familyWithoutWeight", String.class);
+		strip.setAccessible(true);
+		final String[][] cases = { { "Yu Mincho Demibold", "Yu Mincho" }, { "游明朝 Demibold", "游明朝" },
+				{ "Yu Gothic Light", "Yu Gothic" }, { "BIZ UDMincho Medium", "BIZ UDMincho" },
+				{ "Gill Sans Ultra Bold", "Gill Sans" }, { "Segoe UI Semibold", "Segoe UI" }, { "Arial Black", "Arial" },
+				{ "Yu Gothic", null }, { "Blackadder ITC", null }, { "Bahnschrift SemiLight SemiCondensed", null },
+				{ "Bold", null }, { "Black Light", "Black" } };
+		for (final String[] c : cases) {
+			assertEquals(c[1], strip.invoke(null, c[0]), c[0]);
+		}
+	}
+
 	@Test
 	public void weightsOfStyleNames() throws Exception {
 		final var weightOfStyle = Class.forName("net.zamasoft.pdfg2d.pdf.font.cid.SystemCIDFontSource")
