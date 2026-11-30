@@ -89,6 +89,9 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	/** True for a Graphics2D made by a constructor, false for one made by {@link #create()}. */
 	private boolean root = true;
 
+	/** The Graphics2D made by a constructor that this one was created from (itself for that one, 2026-11-30). */
+	private BridgeGraphics2D rootGraphics = this;
+
 	protected final GraphicsConfiguration config;
 
 	protected static final AffineTransform DEFAULT_TRANSFORM = new AffineTransform();
@@ -133,8 +136,62 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		this(gc, null);
 	}
 
+	/**
+	 * @return the GC, with this Graphics2D's state the current one ({@link #current()}): what is drawn on it directly
+	 *         takes this Graphics2D's clip and transform
+	 */
 	public GC getGC() {
+		return this.current();
+	}
+
+	/**
+	 * The GC, with this Graphics2D's state the current one (2026-11-30): the states of the children created after this
+	 * one and still open are closed first, and this one's, if the use of an older one closed it, is opened again on
+	 * top. The Graphics2Ds Batik gets are independent of one another, as AWT's are, but all of them draw through one
+	 * GC, which restores only its newest state. Batik 1.19 does not dispose the child it creates for the clip of a node
+	 * it paints offscreen (a group with both a clip-path and an opacity, a filter or a mask:
+	 * {@code AbstractGraphicsNode.paint} overwrites {@code baseG2d} with that child and disposes only the one it
+	 * creates from it), so the clip stayed on the GC and cut off the node's later siblings: a logo lost its letters,
+	 * drawn after a translucent, clipped shadow layer.
+	 *
+	 * @return the GC, null once disposed
+	 */
+	protected final GC current() {
+		if (this.gc == null) {
+			return null;
+		}
+		if (this.root) {
+			this.closeNewerChildren(null);
+		} else if (this.gcState != null) {
+			this.closeNewerChildren(this);
+		} else {
+			this.reopen();
+		}
 		return this.gc;
+	}
+
+	/** Closes the GC states of the children open on top of {@code self}'s (all of them for null, the root). */
+	private void closeNewerChildren(final BridgeGraphics2D self) {
+		while (!this.openChildren.isEmpty() && this.openChildren.peek() != self) {
+			final BridgeGraphics2D child = this.openChildren.pop();
+			child.gcState.close();
+			child.gcState = null;
+		}
+	}
+
+	/**
+	 * Opens this child's GC state again on top of the current one, which the use of an older Graphics2D closed, and
+	 * puts back its transform, clip, stroke, paint and alpha. The GC's transform is the one of the Graphics2D whose
+	 * state is on top (the root's under all children).
+	 */
+	private void reopen() {
+		final BridgeGraphics2D top = this.openChildren.isEmpty() ? this.rootGraphics : this.openChildren.peek();
+		this.baseTransform = new AffineTransform(top.transform);
+		this.gcState = this.gc.begin();
+		this.openChildren.push(this);
+		this.restoreState();
+		this.setPaint(this.paint);
+		this.setComposite(this.composite);
 	}
 
 	/**
@@ -143,24 +200,24 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	 * applies the transform as a difference from the saved state ({@code baseTransform^-1 * transform}).
 	 */
 	private void restoreState() {
-		this.gc.resetState();
+		this.current().resetState();
 		final var gcolor = G2DUtils.fromAwtColor(this.foreground);
-		this.gc.setStrokePaint(gcolor);
-		this.gc.setFillPaint(gcolor);
+		this.current().setStrokePaint(gcolor);
+		this.current().setFillPaint(gcolor);
 		if (this.stroke instanceof final BasicStroke bs) {
-			this.gc.setLineWidth(bs.getLineWidth());
+			this.current().setLineWidth(bs.getLineWidth());
 			final var da = bs.getDashArray();
 			if (da != null) {
 				final var dda = new double[da.length];
 				for (var i = 0; i < da.length; ++i) {
 					dda[i] = da[i];
 				}
-				this.gc.setLinePattern(dda);
+				this.current().setLinePattern(dda);
 			} else {
-				this.gc.setLinePattern(null);
+				this.current().setLinePattern(null);
 			}
-			this.gc.setLineCap(G2DUtils.decodeLineCap((short) bs.getEndCap()));
-			this.gc.setLineJoin(G2DUtils.decodeLineJoin((short) bs.getLineJoin()));
+			this.current().setLineCap(G2DUtils.decodeLineCap((short) bs.getEndCap()));
+			this.current().setLineJoin(G2DUtils.decodeLineJoin((short) bs.getLineJoin()));
 		} else {
 			throw new IllegalStateException("Unsupported stroke type: " + this.stroke.getClass().getName());
 		}
@@ -175,7 +232,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 			}
 			relativeTransform.concatenate(this.transform);
 		}
-		this.gc.transform(relativeTransform);
+		this.current().transform(relativeTransform);
 		if (this.clip != null) {
 			Shape s = this.clip;
 			if (this.transform != null) {
@@ -185,7 +242,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 					s = null;
 				}
 			}
-			this.gc.clip(s);
+			this.current().clip(s);
 		}
 	}
 
@@ -221,7 +278,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	public void transform(final AffineTransform at) {
 		this.transform.concatenate(at);
-		this.gc.transform(at);
+		this.current().transform(at);
 	}
 
 	/**
@@ -273,8 +330,8 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		}
 		final var spaint = G2DUtils.fromAwtPaint(paint);
 		if (spaint != null) {
-			this.gc.setStrokePaint(spaint);
-			this.gc.setFillPaint(spaint);
+			this.current().setStrokePaint(spaint);
+			this.current().setFillPaint(spaint);
 		}
 	}
 
@@ -286,8 +343,8 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		this.composite = composite;
 		if (composite instanceof final AlphaComposite ac) {
 			final var alpha = ac.getAlpha();
-			this.gc.setFillAlpha(alpha);
-			this.gc.setStrokeAlpha(alpha);
+			this.current().setFillAlpha(alpha);
+			this.current().setStrokeAlpha(alpha);
 		}
 	}
 
@@ -306,19 +363,19 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	public void setStroke(final Stroke stroke) {
 		this.stroke = stroke;
 		if (stroke instanceof final BasicStroke bs) {
-			this.gc.setLineWidth(bs.getLineWidth());
+			this.current().setLineWidth(bs.getLineWidth());
 			final var da = bs.getDashArray();
 			if (da != null) {
 				final var dda = new double[da.length];
 				for (var i = 0; i < da.length; ++i) {
 					dda[i] = da[i];
 				}
-				this.gc.setLinePattern(dda);
+				this.current().setLinePattern(dda);
 			} else {
-				this.gc.setLinePattern(null);
+				this.current().setLinePattern(null);
 			}
-			this.gc.setLineCap(G2DUtils.decodeLineCap((short) bs.getEndCap()));
-			this.gc.setLineJoin(G2DUtils.decodeLineJoin((short) bs.getLineJoin()));
+			this.current().setLineCap(G2DUtils.decodeLineCap((short) bs.getEndCap()));
+			this.current().setLineJoin(G2DUtils.decodeLineJoin((short) bs.getLineJoin()));
 		}
 	}
 
@@ -348,7 +405,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 			this.clip = s;
 		}
 
-		this.gc.clip(clip);
+		this.current().clip(clip);
 	}
 
 	@Override
@@ -437,14 +494,14 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	public void draw(final Shape shape) {
 		if (this.stroke instanceof BasicStroke) {
-			this.gc.draw(shape);
+			this.current().draw(shape);
 		} else {
-			this.gc.fill(this.stroke.createStrokedShape(shape));
+			this.current().fill(this.stroke.createStrokedShape(shape));
 		}
 	}
 
 	public void fill(final Shape shape) {
-		this.gc.fill(shape);
+		this.current().fill(shape);
 	}
 
 	@Override
@@ -579,8 +636,8 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void drawString(final AttributedCharacterIterator aci, final float x, final float y) {
-		try (final var gcState = this.gc.begin()) {
-			this.gc.transform(AffineTransform.getTranslateInstance(x, y));
+		try (final var gcState = this.current().begin()) {
+			this.current().transform(AffineTransform.getTranslateInstance(x, y));
 
 			final var lgh = new SimpleLayoutGlyphHandler();
 			lgh.setGC(this.gc);
@@ -591,13 +648,13 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void drawGlyphVector(final GlyphVector gv, final float x, final float y) {
-		this.gc.fill(gv.getOutline(x, y));
+		this.current().fill(gv.getOutline(x, y));
 	}
 
 	protected void drawBufferedImage(final BufferedImage image, final AffineTransform at) {
-		try (final var gcState = this.gc.begin()) {
-			this.gc.transform(at);
-			this.gc.drawImage(new RasterImageImpl(image));
+		try (final var gcState = this.current().begin()) {
+			this.current().transform(at);
+			this.current().drawImage(new RasterImageImpl(image));
 		}
 	}
 
@@ -697,7 +754,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 			// (see the comment on the gcState field).
 			g.baseTransform = new AffineTransform(this.transform);
 			g.root = false;
-			g.gcState = this.gc.begin();
+			g.gcState = this.current().begin();
 			this.openChildren.push(g);
 			return g;
 		} catch (CloneNotSupportedException e) {
@@ -752,7 +809,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void drawLine(final int x1, final int y1, final int x2, final int y2) {
-		this.gc.fill(new Line2D.Float(x1, y1, x2, y2));
+		this.current().fill(new Line2D.Float(x1, y1, x2, y2));
 	}
 
 	@Override
@@ -762,16 +819,16 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void fillRect(final int x, final int y, final int width, final int height) {
-		this.gc.fill(new Rectangle(x, y, width, height));
+		this.current().fill(new Rectangle(x, y, width, height));
 	}
 
 	@Override
 	public void clearRect(final int x, final int y, final int width, final int height) {
 		final var bg = G2DUtils.fromAwtColor(this.getBackground());
 		final var fg = G2DUtils.fromAwtColor(this.getColor());
-		this.gc.setFillPaint(bg);
-		this.gc.fill(new Rectangle(x, y, width, height));
-		this.gc.setStrokePaint(fg);
+		this.current().setFillPaint(bg);
+		this.current().fill(new Rectangle(x, y, width, height));
+		this.current().setStrokePaint(fg);
 	}
 
 	@Override
@@ -781,7 +838,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void fillRoundRect(final int x, final int y, final int width, final int height, final int rx, final int ry) {
-		this.gc.fill(new RoundRectangle2D.Float(x, y, width, height, rx, ry));
+		this.current().fill(new RoundRectangle2D.Float(x, y, width, height, rx, ry));
 	}
 
 	@Override
@@ -791,7 +848,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void fillOval(final int x, final int y, final int width, final int height) {
-		this.gc.fill(new Ellipse2D.Float(x, y, width, height));
+		this.current().fill(new Ellipse2D.Float(x, y, width, height));
 	}
 
 	@Override
@@ -803,7 +860,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	@Override
 	public void fillArc(final int x, final int y, final int width, final int height, final int startAngle,
 			final int arcAngle) {
-		this.gc.fill(new Arc2D.Float(x, y, width, height, startAngle, arcAngle, Arc2D.PIE));
+		this.current().fill(new Arc2D.Float(x, y, width, height, startAngle, arcAngle, Arc2D.PIE));
 	}
 
 	@Override
@@ -826,7 +883,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public void fillPolygon(final int[] xpoints, final int[] ypoints, final int npoints) {
-		this.gc.fill(new Polygon(xpoints, ypoints, npoints));
+		this.current().fill(new Polygon(xpoints, ypoints, npoints));
 	}
 
 	public void dispose() {

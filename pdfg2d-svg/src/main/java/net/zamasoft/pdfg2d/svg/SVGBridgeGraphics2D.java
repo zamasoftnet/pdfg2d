@@ -70,8 +70,8 @@ public class SVGBridgeGraphics2D extends BridgeGraphics2D {
 		}
 
 		if (spaint != null) {
-			this.gc.setStrokePaint(spaint);
-			this.gc.setFillPaint(spaint);
+			this.current().setStrokePaint(spaint);
+			this.current().setFillPaint(spaint);
 		}
 	}
 

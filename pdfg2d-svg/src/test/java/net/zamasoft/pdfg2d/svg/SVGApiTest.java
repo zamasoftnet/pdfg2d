@@ -284,6 +284,47 @@ class SVGApiTest {
                 "Batik clipPath should be emitted as a clip command");
     }
 
+    /**
+     * Batik 1.19 paints a group with both a clip-path and an opacity offscreen and leaves the Graphics2D it created for
+     * the clip undisposed (2026-11-30): the clip must not reach the group's later siblings. A logo lost its letters,
+     * drawn after such a shadow layer.
+     */
+    @Test
+    void testClippedTranslucentGroupDoesNotClipItsSiblings() throws Exception {
+        final var built = buildSvg("""
+                <svg xmlns="http://www.w3.org/2000/svg" width="300" height="100" viewBox="0 0 300 100">
+                  <defs>
+                    <clipPath id="c" clipPathUnits="userSpaceOnUse"><path d="M0 0h100v100H0z"/></clipPath>
+                  </defs>
+                  <g clip-path="url(#c)" opacity=".25"><rect x="10" y="10" width="200" height="80" fill="#000"/></g>
+                  <rect x="150" y="10" width="100" height="80" fill="#40c2ff"/>
+                </svg>
+                """, new PDFGVTBuilder());
+
+        final var recorder = new RecorderGC(null);
+        built.image().drawTo(recorder);
+
+        // the clips in force at the last fill, the sibling drawn after the group
+        final java.util.Deque<java.util.List<java.awt.Shape>> clips = new java.util.ArrayDeque<>();
+        clips.push(new java.util.ArrayList<>());
+        java.util.List<java.awt.Shape> atLastFill = null;
+        for (final var cmd : recorder.getPage().commands()) {
+            if (cmd instanceof RecorderGC.Begin) {
+                clips.push(new java.util.ArrayList<>(clips.peek()));
+            } else if (cmd instanceof RecorderGC.End) {
+                clips.pop();
+            } else if (cmd instanceof final RecorderGC.Clip clip) {
+                clips.peek().add(clip.shape());
+            } else if (cmd instanceof RecorderGC.Fill) {
+                atLastFill = new java.util.ArrayList<>(clips.peek());
+            }
+        }
+        assertTrue(atLastFill != null, "the sibling is filled");
+        for (final var clip : atLastFill) {
+            assertTrue(clip.contains(200, 50), "the sibling is clipped by " + clip.getBounds2D());
+        }
+    }
+
     @Test
     void testTransparentSvgPaintsThroughRecordedGroupImage() throws Exception {
         final var built = buildSvg("""

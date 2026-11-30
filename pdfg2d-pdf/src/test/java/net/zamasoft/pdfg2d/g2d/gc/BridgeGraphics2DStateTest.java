@@ -2,6 +2,8 @@ package net.zamasoft.pdfg2d.g2d.gc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +19,7 @@ import net.zamasoft.pdfg2d.gc.GC;
  * different PDFs.
  */
 class BridgeGraphics2DStateTest {
-	/** A GC that records which of its states are closed, in order. */
+	/** A GC that records which of its states are opened and closed, and its clips and fills, in order. */
 	private static GC recordingGC(final List<String> log) {
 		final int[] next = { 0 };
 		return (GC) Proxy.newProxyInstance(GC.class.getClassLoader(), new Class<?>[] { GC.class }, (p, m, a) -> {
@@ -25,6 +27,9 @@ class BridgeGraphics2DStateTest {
 				final String name = "s" + next[0]++;
 				log.add("open " + name);
 				return (GC.State) () -> log.add("close " + name);
+			}
+			if (m.getName().equals("clip") || m.getName().equals("fill")) {
+				log.add(m.getName());
 			}
 			final Class<?> r = m.getReturnType();
 			return r == boolean.class ? false : r.isPrimitive() && r != void.class ? 0 : null;
@@ -48,16 +53,42 @@ class BridgeGraphics2DStateTest {
 		final List<String> log = new ArrayList<>();
 		final BridgeGraphics2D root = new BridgeGraphics2D(recordingGC(log));
 		final var a = root.create();
+		// b's state goes on the root's, not on a's (2026-11-30): a's is closed, and opened again when a is used
 		final var b = root.create();
 		b.dispose();
 		final var c = a.create();
 		// a and c are never disposed
 		root.dispose();
-		assertEquals(List.of("open s0", "open s1", "close s1", "open s2", "close s2", "close s0"), log);
+		assertEquals(List.of("open s0", "close s0", "open s1", "close s1", "open s2", "open s3", "close s3", "close s2"),
+				log);
 		// disposing them later does nothing
 		c.dispose();
 		a.dispose();
-		assertEquals(6, log.size());
+		assertEquals(8, log.size());
+	}
+
+	/**
+	 * Batik 1.19 paints a node with a clip-path and an opacity (or a filter, a mask) offscreen: it creates a child for
+	 * the clip, a child of that one to draw on, and disposes only the second (2026-11-30). The first one's state, clip
+	 * and all, is closed when an older Graphics2D draws again, so the node's later siblings are not clipped by it, and
+	 * opened again with its clip if the first one is used.
+	 */
+	@Test
+	void olderGraphicsClosesTheStatesOfNewerChildren() {
+		final List<String> log = new ArrayList<>();
+		final BridgeGraphics2D root = new BridgeGraphics2D(recordingGC(log));
+		final var clipped = (Graphics2D) root.create();
+		clipped.clip(new Rectangle(0, 0, 10, 10));
+		final var offscreen = (Graphics2D) clipped.create();
+		offscreen.fill(new Rectangle(0, 0, 5, 5));
+		offscreen.dispose();
+		root.fill(new Rectangle(20, 0, 5, 5));
+		assertEquals(List.of("open s0", "clip", "open s1", "fill", "close s1", "close s0", "fill"), log);
+		log.clear();
+		clipped.fill(new Rectangle(0, 0, 5, 5));
+		assertEquals(List.of("open s2", "clip", "fill"), log);
+		root.dispose();
+		assertEquals(List.of("open s2", "clip", "fill", "close s2"), log);
 	}
 
 	@Test
