@@ -767,6 +767,12 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 		return -1;
 	}
 
+	@Override
+	public boolean substitutes(final int c, final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+		final int gid = ((OpenTypeFontSource) this.getFontSource()).getCmapFormat().mapCharCode(c);
+		return gid != 0 && this.substituteFeatures(gid, features) != gid;
+	}
+
 	/** The font glyph of a character with the features and the vertical substitution, as toGID gives it here. */
 	private int fontGlyph(final int c, final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
 		final var source = (OpenTypeFontSource) this.getFontSource();

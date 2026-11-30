@@ -170,6 +170,37 @@ public final class FontUtils {
 	}
 
 	/**
+	 * The width of the stroke that makes a synthetic bold, which widens each glyph's outline by half of it on each side;
+	 * 0 when no bold is synthesized. The one rule for the PDF's text, outlines, AWT's glyphs, the paged SVG and the
+	 * spacing that measures ink (2026-11-30, it was written out in each).
+	 *
+	 * <p>
+	 * A bold is synthesized for a weight of 600 and more from a face lighter than 600, when synthesis is on, as CSS
+	 * Fonts 4 matches weights and Chrome draws: a weight of 500 without a face of its own takes the regular face as it
+	 * is. It was synthesized from 500, a little thinner, which printed in bold the whole text of the pages that set 500
+	 * for a medium face they do not have (a pension authority's pages: Chrome regular).
+	 * </p>
+	 *
+	 * @param style  the requested style (its weight and whether synthesis is on)
+	 * @param source the face drawn
+	 * @param size   the font size
+	 * @return the stroke width, 0 for none
+	 */
+	public static double syntheticBoldWidth(final net.zamasoft.pdfg2d.gc.font.FontStyle style, final FontSource source,
+			final double size) {
+		if (style.getWeight().w < 600 || source.getWeight().w >= 600 || !style.getSynthesisWeight()) {
+			return 0;
+		}
+		return switch (style.getWeight()) {
+		case W_600 -> size / 24.0;
+		case W_700 -> size / 20.0;
+		case W_800 -> size / 16.0;
+		case W_900 -> size / 12.0;
+		default -> 0;
+		};
+	}
+
+	/**
 	 * Draws text outline directly.
 	 * 
 	 * @param gc   the graphics context
@@ -195,23 +226,14 @@ public final class FontUtils {
 
 			var textMode = gc.getTextMode();
 			double enlargement;
-			final var weight = fontStyle.getWeight();
 			double xlineWidth = 0;
 			Paint xstrokePaint = null;
 			GC.LineJoin xlineJoin = null;
 			double[] xlinePattern = null;
 			float xstrokeAlpha = 1;
-			if (textMode == TextMode.FILL && weight.w >= 500 && font.getFontSource().getWeight().w < 500
-					&& fontStyle.getSynthesisWeight()) {
+			if (textMode == TextMode.FILL) {
 				// Simulate BOLD manually
-				switch (weight) {
-					case W_500 -> enlargement = fontSize / 28.0;
-					case W_600 -> enlargement = fontSize / 24.0;
-					case W_700 -> enlargement = fontSize / 20.0;
-					case W_800 -> enlargement = fontSize / 16.0;
-					case W_900 -> enlargement = fontSize / 12.0;
-					default -> throw new IllegalStateException();
-				}
+				enlargement = syntheticBoldWidth(fontStyle, font.getFontSource(), fontSize);
 				if (enlargement > 0) {
 					textMode = TextMode.FILL_STROKE;
 					// Save the state BEFORE overwriting (the stroke paint used

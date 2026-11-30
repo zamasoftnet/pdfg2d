@@ -259,18 +259,9 @@ final class PDFTextRenderer {
 			double[] xlinePattern = null;
 			Paint xstrokePaint = null;
 			float xstrokeAlpha = 1;
-			final var weight = fontStyle.getWeight();
-			if (!invisible && gc.textMode == TextMode.FILL && weight.w >= 500 && source.getWeight().w < 500
-					&& fontStyle.getSynthesisWeight()) {
+			if (!invisible && gc.textMode == TextMode.FILL) {
 				// Simulate bold manually
-				enlargement = switch (weight) {
-					case W_500 -> size / 28.0;
-					case W_600 -> size / 24.0;
-					case W_700 -> size / 20.0;
-					case W_800 -> size / 16.0;
-					case W_900 -> size / 12.0;
-					default -> throw new IllegalStateException("Unexpected weight: " + weight);
-				};
+				enlargement = net.zamasoft.pdfg2d.gc.font.util.FontUtils.syntheticBoldWidth(fontStyle, source, size);
 				if (enlargement > 0) {
 					// Route the stroke state through the regular applyStates
 					// machinery so that gradient/pattern fills (Pattern CS +

@@ -17,6 +17,7 @@ import net.zamasoft.pdfg2d.gc.font.FontManager;
 import net.zamasoft.pdfg2d.gc.font.FontMetrics;
 import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
+import net.zamasoft.pdfg2d.gc.text.ArabicJoining;
 import net.zamasoft.pdfg2d.gc.text.GlyphHandler;
 import net.zamasoft.pdfg2d.gc.text.TextControl;
 import net.zamasoft.pdfg2d.gc.text.TextShaper;
@@ -278,6 +279,14 @@ public class FontManagerImpl implements FontManager, Closeable {
 
 		private boolean outOfRun = true;
 
+		/** The contextual forms of the Arabic letters of the characters of a call (ArabicJoining, 2026-11-30). */
+		private byte[] forms = new byte[16];
+
+		private final ArabicJoining.FeatureCache formFeatures = new ArabicJoining.FeatureCache();
+
+		/** The form of the pending glyph's letter (a lam that may take the alef after it). */
+		private byte pendingForm = ArabicJoining.NONE;
+
 		/**
 		 * Constructs a new CharacterHandler.
 		 */
@@ -328,6 +337,16 @@ public class FontManagerImpl implements FontManager, Closeable {
 			if (this.fontListMetrics == null) {
 				this.fontListMetrics = FontManagerImpl.this.getFontListMetrics(this.fontStyle);
 				this.initFont();
+			}
+
+			// The contextual forms of Arabic letters, within the characters of this call (a word): the form's feature
+			// substitutes the glyph, and the required ligatures (lam-alef) are found between the joined forms
+			final boolean joining = ArabicJoining.hasJoining(ch, off, len);
+			if (joining) {
+				if (this.forms.length < len) {
+					this.forms = new byte[len];
+				}
+				ArabicJoining.forms(ch, off, len, this.forms);
 			}
 
 			// The word whose font is chosen for the whole of it, as indexes of this call
@@ -395,7 +414,9 @@ public class FontManagerImpl implements FontManager, Closeable {
 
 				// Process as normal character
 				Font font = this.fontMetrics.getFont();
-				int gid = font.toGID(cc, this.fontStyle.getFeatures());
+				final byte form = joining ? this.forms[k] : ArabicJoining.NONE;
+				final var features = this.formFeatures.get(this.fontStyle.getFeatures(), form);
+				int gid = ArabicJoining.glyph(font, cc, form, this.fontStyle.getFeatures(), this.formFeatures);
 
 				if (this.outOfRun) {
 					this.outOfRun = false;
@@ -428,11 +449,18 @@ public class FontManagerImpl implements FontManager, Closeable {
 				}
 
 				// Check for ligature
-				int lgid = this.len >= this.ch.length ? -1 : this.fontMetrics.getLigature(this.gid, cc);
+				int lgid = this.len >= this.ch.length ? -1
+						: form == ArabicJoining.NONE ? this.fontMetrics.getLigature(this.gid, cc)
+								: font.getLigature(this.gid, cc, features);
+				if (lgid == -1 && form != ArabicJoining.NONE && this.len == 1 && this.gid != -1) {
+					// a lam-alef the font gives as a presentation form only
+					lgid = ArabicJoining.lamAlef(font, this.ch[0], this.pendingForm, cc, form, this.fontStyle.getFeatures());
+				}
 				if (lgid != -1) {
 					// Can form ligature
 					this.gid = this.pgid;
 					gid = lgid;
+					this.pendingForm = ArabicJoining.NONE;
 					this.ch[this.len] = c;
 					++this.len;
 					if (ls != 0) {
@@ -445,6 +473,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 						this.glyph();
 					}
 					this.glyphOffset = this.charOffset;
+					this.pendingForm = form;
 					this.ch[0] = c;
 					this.len = 1;
 					if (ls != 0) {

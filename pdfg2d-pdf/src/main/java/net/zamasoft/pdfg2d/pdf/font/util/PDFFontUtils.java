@@ -148,7 +148,7 @@ public class PDFFontUtils {
 		// installed font's regular face: Yu Gothic at 700 under an SVG filter came out regular. AWT is asked for the
 		// regular weight when the font is not bold itself, as the PDF draws it: not emboldened twice, nor when
 		// synthesis is off. The widened outline is filled (a G2DGC's stroke paint is not the fill paint, codex)
-		if (fontSource.getWeight().w < 500) {
+		if (fontSource.getWeight().w < 600) {
 			atts.put(TextAttribute.WEIGHT, TextAttribute.WEIGHT_REGULAR);
 		}
 		awtFont = awtFont.deriveFont(atts);
@@ -185,19 +185,10 @@ public class PDFFontUtils {
 	 * when the font is bold itself, synthesis is off, or the text is not only filled.
 	 */
 	static double syntheticBoldWidth(final FontStyle fontStyle, final FontSource fontSource, final TextMode textMode) {
-		if (textMode != TextMode.FILL || fontStyle.getWeight().w < 500 || fontSource.getWeight().w >= 500
-				|| !fontStyle.getSynthesisWeight()) {
+		if (textMode != TextMode.FILL) {
 			return 0;
 		}
-		final double size = fontStyle.getSize();
-		return switch (fontStyle.getWeight()) {
-		case W_500 -> size / 28.0;
-		case W_600 -> size / 24.0;
-		case W_700 -> size / 20.0;
-		case W_800 -> size / 16.0;
-		case W_900 -> size / 12.0;
-		default -> 0;
-		};
+		return net.zamasoft.pdfg2d.gc.font.util.FontUtils.syntheticBoldWidth(fontStyle, fontSource, fontStyle.getSize());
 	}
 
 	private static void drawAwtGlyphs(GC gc, FontSource fontSource, Font awtFont, Text text, double bold) {

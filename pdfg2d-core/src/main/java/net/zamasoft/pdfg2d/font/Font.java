@@ -62,6 +62,20 @@ public interface Font extends Serializable {
 	}
 
 	/**
+	 * Whether the features' substitutions change the glyph of a character in this font, without registering anything
+	 * (2026-11-30: the contextual forms of Arabic letters take the font's own form when it has one, else a presentation
+	 * form, {@code ArabicJoining.glyph}). The default is false.
+	 *
+	 * @param c        the character
+	 * @param features the features to apply
+	 * @return whether the glyph changes
+	 * @since 1.3
+	 */
+	public default boolean substitutes(final int c, final FontFeatureSet features) {
+		return false;
+	}
+
+	/**
 	 * Returns the glyph's advance adjustment (in font design units, along the
 	 * writing axis) from the enabled features' GPOS single adjustments (e.g.
 	 * {@code palt}/{@code vpal}). The default is 0 so existing implementations
