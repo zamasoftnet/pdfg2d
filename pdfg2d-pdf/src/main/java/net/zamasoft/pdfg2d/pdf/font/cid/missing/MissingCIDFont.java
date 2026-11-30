@@ -60,6 +60,11 @@ class MissingCIDFont extends CIDFont implements PDFEmbeddedFont, ShapedFont {
 		this.at[5] = AffineTransform.getTranslateInstance(550, +descent - 160 + 400);
 	}
 
+	@Override
+	public boolean isMissingGlyphFont() {
+		return true;
+	}
+
 	public int toGID(final int c) {
 		int gid = this.gids.get(c);
 		if (gid == -1) {

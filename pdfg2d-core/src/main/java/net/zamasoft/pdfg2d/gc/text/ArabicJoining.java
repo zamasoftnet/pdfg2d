@@ -175,14 +175,15 @@ public final class ArabicJoining {
 	/**
 	 * The glyph of a letter in a form: the font's own form when the font substitutes the letter for the form's feature,
 	 * else the presentation form when the font has it (drawn for the letter, which it stands for in the text), else the
-	 * letter as it is.
+	 * letter as it is. The missing-glyph font keeps the letter: it draws the code point's box, and a presentation form
+	 * put the presentation form's box and code point in the PDF (2026-11-30, Uyghur without an Arabic font).
 	 *
 	 * @param base  the font style's features
 	 * @param cache the feature sets of this text
 	 */
 	public static int glyph(final Font font, final int c, final byte form, final FontFeatureSet base,
 			final FeatureCache cache) {
-		if (form == NONE) {
+		if (form == NONE || font.isMissingGlyphFont()) {
 			return font.toGID(c, base);
 		}
 		if (font.substitutes(c, FORM_ONLY[form])) {
@@ -206,7 +207,7 @@ public final class ArabicJoining {
 	 */
 	public static int lamAlef(final Font font, final int lam, final byte lamForm, final int alef, final byte form,
 			final FontFeatureSet base) {
-		if (lam != 0x0644 || form != FINA || lamForm != INIT && lamForm != MEDI) {
+		if (lam != 0x0644 || form != FINA || lamForm != INIT && lamForm != MEDI || font.isMissingGlyphFont()) {
 			return -1;
 		}
 		final Integer ligature = LAM_ALEF.get(alef << 3 | (lamForm == INIT ? ISOL : FINA));

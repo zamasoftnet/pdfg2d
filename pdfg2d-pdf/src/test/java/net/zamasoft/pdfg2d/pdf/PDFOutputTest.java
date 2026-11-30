@@ -113,6 +113,15 @@ public class PDFOutputTest {
 	}
 
 	@Test
+	public void testStringEscapesTheByteOfACharAboveLatin1() throws Exception {
+		// A char above U+00FF is written as its low byte: when that byte is a delimiter it is escaped too, so the
+		// string still closes where it should (2026-11-30: 0x129 came out as an unescaped ")").
+		final var o = create();
+		o.writeString("ĩĨŜî");
+		assertEquals("(\\)\\(\\\\î)", result());
+	}
+
+	@Test
 	public void testNameIsSlashPrefixed() throws Exception {
 		final var o = create();
 		o.writeName("Type");

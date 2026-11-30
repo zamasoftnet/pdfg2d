@@ -133,4 +133,19 @@ public class ArabicJoiningShapingTest {
 	public void testFormsFromPresentationForms() throws Exception {
 		check("arabic-presentation.ttf", "ArabicPresentation");
 	}
+
+	/**
+	 * Without an Arabic font the letters go to the missing-glyph font, which keeps them as they are: its boxes show the
+	 * letters' code points, and the presentation forms put theirs in the box and in the extracted text (2026-11-30).
+	 */
+	@Test
+	public void testMissingGlyphFontKeepsTheLetters() throws Exception {
+		final var fsm = new PDFFontSourceManager();
+		final var pdf = new PDFWriterImpl(new StreamFragmentedOutput(new ByteArrayOutputStream()),
+				PDFParams.createDefault().withFontSourceManager(fsm));
+		final var fm = pdf.getFontManager();
+		final var three = shape(fm, "NoArabicFont", BEH + BEH + BEH).gids();
+		assertEquals(1, new HashSet<>(three).size(), three.toString());
+		assertEquals(List.of(0, 1), shape(fm, "NoArabicFont", LAM + ALEF).clusters());
+	}
 }

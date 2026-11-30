@@ -493,7 +493,10 @@ public class PDFOutput extends FilterOutputStream {
 		this.buffWrite((byte) '(');
 		var len = 0;
 		for (var i = 0; i < str.length(); ++i) {
-			final char c = str.charAt(i);
+			// The byte written, not the char: a char above U+00FF is cut to its low byte, which is escaped like any
+			// other (2026-11-30: a Type 1 font's run given another font's glyph ids wrote 0x129 as an unescaped ")"
+			// and broke the page's content stream).
+			final char c = (char) (str.charAt(i) & 0xFF);
 			switch (c) {
 				case '\n' -> {
 					len += ESC_N.length;

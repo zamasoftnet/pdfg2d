@@ -76,6 +76,19 @@ public interface Font extends Serializable {
 	}
 
 	/**
+	 * Whether this is the font that draws a box for each character no other font has (2026-11-30). It "displays" every
+	 * code point, but with the code point's box, not a glyph: an Arabic letter must not be replaced by its presentation
+	 * form there ({@code ArabicJoining}), or the box and the extracted text show the presentation form instead of the
+	 * letter. The default is false.
+	 *
+	 * @return whether this is the missing-glyph font
+	 * @since 1.3
+	 */
+	public default boolean isMissingGlyphFont() {
+		return false;
+	}
+
+	/**
 	 * Returns the glyph's advance adjustment (in font design units, along the
 	 * writing axis) from the enabled features' GPOS single adjustments (e.g.
 	 * {@code palt}/{@code vpal}). The default is 0 so existing implementations
