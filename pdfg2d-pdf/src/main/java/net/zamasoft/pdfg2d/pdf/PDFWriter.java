@@ -226,6 +226,22 @@ public interface PDFWriter extends Closeable {
 	 */
 	default String createLuminositySoftMask(String shadingPatternName, double width, double height)
 			throws IOException {
+		return this.createLuminositySoftMask(shadingPatternName, width, height, null);
+	}
+
+	/**
+	 * Creates a luminosity soft mask as {@link #createLuminositySoftMask(String, double, double)} does, for an ExtGState
+	 * set while the current transformation matrix is {@code ctm} (2026-12-01). The mask's group is painted in the
+	 * coordinate space in effect when the ExtGState is set: the shading pattern must be made for that space (its matrix
+	 * leaving the CTM out), and the group's bounding box covers the page there (the page through the inverse of the
+	 * CTM). The group has no matrix of its own: PDFBox does not apply one to a soft mask. Without it the alpha of a
+	 * gradient moved with every {@code cm} before it (the page margins): a radial gradient's transparent part left its
+	 * circle.
+	 *
+	 * @param ctm the current transformation matrix in PDF space when the ExtGState is set, null for the identity
+	 */
+	default String createLuminositySoftMask(String shadingPatternName, double width, double height,
+			java.awt.geom.AffineTransform ctm) throws IOException {
 		throw new UnsupportedOperationException();
 	}
 

@@ -812,6 +812,9 @@ final class PaintResources {
 			at.concatenate(paintTransform);
 		}
 
+		// The mask's group is painted in the space in effect when the ExtGState is set (the graphics context's
+		// transform): its shading takes the paint's own transform only (2026-12-01, PDFWriter.createLuminositySoftMask)
+		final var maskAt = paintTransform != null ? new AffineTransform(paintTransform) : new AffineTransform();
 		final var pout = gc.out;
 		final var key = new MaskKey(new ShadingKey(pout.getWidth(), pout.getHeight(), at, paint));
 		var name = gc.resourceCache.get(key);
@@ -831,10 +834,10 @@ final class PaintResources {
 			if (paint instanceof ConicGradient cg) {
 				final var mesh = createConicMesh(cg, at, pout.getWidth(), pout.getHeight(), Color.Type.GRAY, true,
 						null, false);
-				shadingName = pout.getPdfWriter().createType4ShadingPattern(pout.getHeight(), at, Color.Type.GRAY,
+				shadingName = pout.getPdfWriter().createType4ShadingPattern(pout.getHeight(), maskAt, Color.Type.GRAY,
 						mesh.decode(), mesh.vertexData());
 			} else {
-				try (final var sout = pout.getPdfWriter().createShadingPattern(pout.getHeight(), at)) {
+				try (final var sout = pout.getPdfWriter().createShadingPattern(pout.getHeight(), maskAt)) {
 					if (paint instanceof LinearGradient lg) {
 						sout.writeName("ShadingType");
 						sout.writeInt(2);
@@ -880,7 +883,17 @@ final class PaintResources {
 		}
 
 		try {
-			name = pout.getPdfWriter().createLuminositySoftMask(shadingName, pout.getWidth(), pout.getHeight());
+			// The CTM when the ExtGState is set: the graphics context's transform, top-left origin converted to the
+			// PDF's bottom-left one as PDFGraphicsOutput.writeTransform writes it (2026-12-01)
+			final var gcTransform = gc.getTransform();
+			AffineTransform ctm = null;
+			if (gcTransform != null && !gcTransform.isIdentity()) {
+				final var flip = new AffineTransform(1, 0, 0, -1, 0, pout.getHeight());
+				ctm = new AffineTransform(flip);
+				ctm.concatenate(gcTransform);
+				ctm.concatenate(flip);
+			}
+			name = pout.getPdfWriter().createLuminositySoftMask(shadingName, pout.getWidth(), pout.getHeight(), ctm);
 		} catch (IOException e) {
 			throw new GraphicsException(e);
 		}

@@ -1859,8 +1859,8 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	}
 
 	@Override
-	public String createLuminositySoftMask(final String shadingPatternName, final double width, final double height)
-			throws IOException {
+	public String createLuminositySoftMask(final String shadingPatternName, final double width, final double height,
+			final java.awt.geom.AffineTransform ctm) throws IOException {
 		if (!this.params.version().allowsTransparency()) {
 			throw new UnsupportedOperationException(
 					"Soft masks require transparency support (PDF 1.4+, not PDF/A-1 or PDF/X-1a).");
@@ -1872,8 +1872,8 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 
 		// The mask source: a Form XObject with a DeviceGray transparency
 		// group whose content fills the whole page area with the grayscale
-		// (alpha-ramp) shading pattern. Both the form and the page share the
-		// default coordinate space, so the mask aligns with painted content.
+		// (alpha-ramp) shading pattern, made for the space in effect when the
+		// ExtGState is set, so the mask aligns with painted content.
 		final var formRef = this.xref.nextObjectRef();
 		final var objectsFlow = this.objectsFlow;
 		objectsFlow.startObject(formRef);
@@ -1885,12 +1885,21 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		objectsFlow.writeName("FormType");
 		objectsFlow.writeInt(1);
 		objectsFlow.lineBreak();
+		// The page in the space in effect when the ExtGState is set
+		java.awt.geom.Rectangle2D area = new java.awt.geom.Rectangle2D.Double(0, 0, width, height);
+		if (ctm != null && !ctm.isIdentity()) {
+			try {
+				area = ctm.createInverse().createTransformedShape(area).getBounds2D();
+			} catch (final java.awt.geom.NoninvertibleTransformException e) {
+				// Nothing is painted under a singular matrix
+			}
+		}
 		objectsFlow.writeName("BBox");
 		objectsFlow.startArray();
-		objectsFlow.writeInt(0);
-		objectsFlow.writeInt(0);
-		objectsFlow.writeReal(width);
-		objectsFlow.writeReal(height);
+		objectsFlow.writeReal(area.getMinX());
+		objectsFlow.writeReal(area.getMinY());
+		objectsFlow.writeReal(area.getMaxX());
+		objectsFlow.writeReal(area.getMaxY());
 		objectsFlow.endArray();
 		objectsFlow.lineBreak();
 		objectsFlow.writeName("Group");
@@ -1910,8 +1919,9 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		maskResources.close();
 		objectsFlow.lineBreak();
 		try (final var out = objectsFlow.startStreamFromHash(PDFFragmentOutput.Mode.ASCII)) {
-			final var content = "/Pattern cs /" + shadingPatternName + " scn\n0 0 " + (float) width + " "
-					+ (float) height + " re f\n";
+			final var content = "/Pattern cs /" + shadingPatternName + " scn\n" + (float) area.getMinX() + " "
+					+ (float) area.getMinY() + " " + (float) area.getWidth() + " " + (float) area.getHeight()
+					+ " re f\n";
 			out.write(content.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 		}
 		objectsFlow.endObject();
