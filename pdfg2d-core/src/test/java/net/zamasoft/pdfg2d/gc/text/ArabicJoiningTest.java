@@ -45,6 +45,18 @@ public class ArabicJoiningTest {
 	}
 
 	@Test
+	public void testSyriacAndNko() {
+		// Syriac (2026-12-01): beth and gamal dual-joining, dalath right-joining, a vowel mark transparent
+		assertArrayEquals(new byte[] { INIT, MEDI, FINA }, forms("\u0712\u0713\u0715"));
+		assertArrayEquals(new byte[] { INIT, NONE, FINA }, forms("\u0712\u0730\u0710"));
+		assertArrayEquals(new byte[] { ISOL, INIT, FINA }, forms("\u0710\u0712\u0713"));
+		// Syriac supplement for Malayalam: nga dual-joining
+		assertArrayEquals(new byte[] { INIT, FINA }, forms("\u0860\u0860"));
+		// N'Ko: the letters dual-joining
+		assertArrayEquals(new byte[] { INIT, MEDI, FINA }, forms("\u07CA\u07CB\u07CC"));
+	}
+
+	@Test
 	public void testHasJoining() {
 		assertTrue(ArabicJoining.hasJoining("aب".toCharArray(), 0, 2));
 		assertFalse(ArabicJoining.hasJoining("abcא".toCharArray(), 0, 4));

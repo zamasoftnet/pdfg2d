@@ -18,6 +18,12 @@ public class FontFace {
 	public Font local = null;
 	public FontFamilyList fontFamily = null;
 	public Weight fontWeight = Weight.W_400;
+	/**
+	 * The upper end of a range in the {@code font-weight} descriptor (CSS Fonts 4 {@code font-weight: 100 900},
+	 * 2026-12-01), {@link #fontWeight} being the lower end; {@code null} for a single weight. A variable font with a
+	 * wght axis gets a static instance at each step of the range; another font is the face of {@link #fontWeight}.
+	 */
+	public Weight fontWeightMax = null;
 	public Style fontStyle = Style.NORMAL;
 	/**
 	 * Width class of the {@code font-stretch} descriptor (OS/2 usWidthClass 1..9,
@@ -74,7 +80,7 @@ public class FontFace {
 	@Override
 	public String toString() {
 		return "src=" + this.src + "/local=" + this.local + "/index=" + this.index + "/fontFamily=" + this.fontFamily
-				+ "/fontWeight=" + this.fontWeight + "/fontStyle=" + this.fontStyle + "/widthClass=" + this.widthClass
+				+ "/fontWeight=" + this.fontWeight + "/fontWeightMax=" + this.fontWeightMax + "/fontStyle=" + this.fontStyle + "/widthClass=" + this.widthClass
 				+ "/unicodeRange="
 				+ this.unicodeRange + "/panose=" + this.panose + "/cmap=" + this.cmap + "/vcmap=" + this.vcmap;
 	}

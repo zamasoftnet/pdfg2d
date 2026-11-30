@@ -263,6 +263,16 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 							fontEntries.add(new Object[] { this.instantiate(sfnt, baseAxes), weight });
 						}
 						// Empty baseAxes and no wght axis: no instantiation needed (use default).
+					} else if (face.fontWeightMax != null && face.fontWeightMax.w > face.fontWeight.w) {
+						// A range in the descriptor (font-weight: 100 900, 2026-12-01): the CSS weight steps within it. Only
+						// the first weight had an instance, so Vercel's Geist was drawn at 100 for every weight, bold
+						// synthesized. A weight outside the range takes the nearest end, as the font matcher chooses.
+						for (int w = face.fontWeight.w; w <= face.fontWeightMax.w; w += 100) {
+							final java.util.Map<String, Double> axes = new java.util.LinkedHashMap<>(baseAxes);
+							axes.put("wght", (double) w);
+							fontEntries.add(new Object[] { this.instantiate(sfnt, axes),
+									net.zamasoft.pdfg2d.gc.font.FontStyle.Weight.valueOf("W_" + w) });
+						}
 					} else if (face.fontWeight != net.zamasoft.pdfg2d.gc.font.FontStyle.Weight.W_400) {
 						// Explicit weight in the descriptor: pin only that instance.
 						final java.util.Map<String, Double> axes = new java.util.LinkedHashMap<>(baseAxes);
