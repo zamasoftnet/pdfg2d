@@ -565,10 +565,16 @@ public class OpenTypeFontSource extends AbstractFontSource {
 				return;
 			}
 			final var font = this.getOpenTypeFont();
-			final var gx = font.getGlyph(this.cmap.mapCharCode('x'));
+			// A font without the letter maps it to the .notdef glyph (GID 0), whose box is no x-height (2026-12-01):
+			// Noto's is 0.714 em high, and the Noto families of the scripts added at the end of the generic chains
+			// raised the largest x-height of every chain to it, and ex, ch, the line-through and vertical-align: middle
+			// with it
+			final int xGid = this.cmap.mapCharCode('x');
+			final var gx = xGid == 0 ? null : font.getGlyph(xGid);
 			this.xHeight = (gx == null || gx.path() == null) ? DEFAULT_X_HEIGHT
 					: (short) gx.path().getBounds().height;
-			final var gh = font.getGlyph(this.cmap.mapCharCode('H'));
+			final int hGid = this.cmap.mapCharCode('H');
+			final var gh = hGid == 0 ? null : font.getGlyph(hGid);
 			this.capHeight = (gh == null || gh.path() == null) ? DEFAULT_CAP_HEIGHT
 					: (short) gh.path().getBounds().height;
 			this.heightsComputed = true;
