@@ -426,8 +426,9 @@ class CoreApiTest {
 
         assertEquals(2, listMetrics.getLength());
         assertSame(metricsB, listMetrics.getFontMetrics(1));
-        assertEquals(9.0, listMetrics.getMaxAscent());
-        assertEquals(3.0, listMetrics.getMaxDescent());
+        // The first available font's (2026-12-03; the stubs have no source, so the first)
+        assertEquals(7.0, listMetrics.getAscent());
+        assertEquals(2.0, listMetrics.getDescent());
         assertEquals(6.0, listMetrics.getMaxXHeight());
         assertTrue(listMetrics.toString().contains("StubFontMetrics"));
 

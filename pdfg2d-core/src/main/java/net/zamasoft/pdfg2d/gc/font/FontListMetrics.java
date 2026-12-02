@@ -5,23 +5,55 @@ import java.util.Arrays;
 
 /**
  * Represents the metrics information for multiple fonts.
- * 
+ * <p>
+ * The ascent and descent are those of the first available font ({@link #getPrimary}), as CSS takes them for the
+ * content area of an inline box (2026-12-03). They were the largest ascent and the largest descent over the whole
+ * list, each normalized to the em of its own font: fonts that draw none of the text, at the end of a generic chain,
+ * made every inline box taller than its font size (the Noto of Tibetan and Mongolian took a box of the Japanese Noto
+ * from 1.0 em to 1.3 em, the production chain to 1.18 em).
+ * </p>
+ *
  * @author MIYABE Tatsuhiko
  * @since 1.0
  */
-public record FontListMetrics(FontMetrics[] metrics, double maxAscent, double maxDescent, double maxXHeight)
+public record FontListMetrics(FontMetrics[] metrics, double ascent, double descent, double maxXHeight)
 		implements Serializable {
 
 	/**
 	 * Creates a new FontListMetrics.
-	 * 
+	 *
 	 * @param metrics the array of font metrics
 	 */
 	public FontListMetrics(final FontMetrics[] metrics) {
-		this(metrics,
-				Arrays.stream(metrics).mapToDouble(FontMetrics::getAscent).max().orElse(0),
-				Arrays.stream(metrics).mapToDouble(FontMetrics::getDescent).max().orElse(0),
+		this(metrics, primary(metrics) == null ? 0 : primary(metrics).getAscent(),
+				primary(metrics) == null ? 0 : primary(metrics).getDescent(),
 				Arrays.stream(metrics).mapToDouble(FontMetrics::getXHeight).max().orElse(0));
+	}
+
+	/**
+	 * The first available font: the first font of the list that can display a space (CSS's first available font,
+	 * whose unicode-range covers U+0020; an emoji font at the head of a generic chain has no space). A font without a
+	 * source is taken as it is, since whether it has a space cannot be known.
+	 *
+	 * @param metrics the fonts of the list
+	 * @return that font, the first font when none can display a space, or null for an empty list
+	 */
+	private static FontMetrics primary(final FontMetrics[] metrics) {
+		for (final FontMetrics fm : metrics) {
+			if (fm.getFontSource() == null || fm.getFontSource().canDisplay(' ')) {
+				return fm;
+			}
+		}
+		return metrics.length == 0 ? null : metrics[0];
+	}
+
+	/**
+	 * Returns the first available font of the list (see {@link #primary}).
+	 *
+	 * @return the metrics of that font, or null for an empty list
+	 */
+	public FontMetrics getPrimary() {
+		return primary(this.metrics);
 	}
 
 	/**
@@ -58,30 +90,47 @@ public record FontListMetrics(FontMetrics[] metrics, double maxAscent, double ma
 	 *         a space
 	 */
 	public double getSpaceAdvance() {
-		for (final FontMetrics fm : this.metrics) {
-			if (fm.getFontSource() == null || fm.getFontSource().canDisplay(' ')) {
-				return fm.getSpaceAdvance();
-			}
-		}
-		return this.metrics[0].getSpaceAdvance();
+		return this.getPrimary().getSpaceAdvance();
+	}
+
+	/**
+	 * Returns the ascent of the first available font.
+	 *
+	 * @return the ascent
+	 */
+	public double getAscent() {
+		return this.ascent;
+	}
+
+	/**
+	 * Returns the descent of the first available font.
+	 *
+	 * @return the descent
+	 */
+	public double getDescent() {
+		return this.descent;
 	}
 
 	/**
 	 * Returns the maximum ascent among the fonts.
-	 * 
+	 *
 	 * @return the maximum ascent
+	 * @deprecated kept for copper3.5, which builds against this source; use {@link #getAscent}.
 	 */
+	@Deprecated
 	public double getMaxAscent() {
-		return this.maxAscent;
+		return Arrays.stream(this.metrics).mapToDouble(FontMetrics::getAscent).max().orElse(0);
 	}
 
 	/**
 	 * Returns the maximum descent among the fonts.
-	 * 
+	 *
 	 * @return the maximum descent
+	 * @deprecated kept for copper3.5, which builds against this source; use {@link #getDescent}.
 	 */
+	@Deprecated
 	public double getMaxDescent() {
-		return this.maxDescent;
+		return Arrays.stream(this.metrics).mapToDouble(FontMetrics::getDescent).max().orElse(0);
 	}
 
 	/**
@@ -107,8 +156,8 @@ public record FontListMetrics(FontMetrics[] metrics, double maxAscent, double ma
 		if (!(o instanceof FontListMetrics))
 			return false;
 		FontListMetrics that = (FontListMetrics) o;
-		return Double.compare(that.maxAscent, maxAscent) == 0 &&
-				Double.compare(that.maxDescent, maxDescent) == 0 &&
+		return Double.compare(that.ascent, ascent) == 0 &&
+				Double.compare(that.descent, descent) == 0 &&
 				Double.compare(that.maxXHeight, maxXHeight) == 0 &&
 				Arrays.equals(metrics, that.metrics);
 	}
@@ -116,8 +165,8 @@ public record FontListMetrics(FontMetrics[] metrics, double maxAscent, double ma
 	@Override
 	public int hashCode() {
 		int result = Arrays.hashCode(metrics);
-		result = 31 * result + Double.hashCode(maxAscent);
-		result = 31 * result + Double.hashCode(maxDescent);
+		result = 31 * result + Double.hashCode(ascent);
+		result = 31 * result + Double.hashCode(descent);
 		result = 31 * result + Double.hashCode(maxXHeight);
 		return result;
 	}
