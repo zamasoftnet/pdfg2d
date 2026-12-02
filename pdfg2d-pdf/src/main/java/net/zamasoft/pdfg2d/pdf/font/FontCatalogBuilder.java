@@ -176,7 +176,21 @@ final class FontCatalogBuilder {
 		if (types.indexOf("embedded") != -1) {
 			FontLoader.readTTF(list, face, FontLoader.Type.EMBEDDED, ttfFile, index, this.nameToCMap);
 		}
+		// A variable font named by its file has its weights as a scanned one does, so that the aliases given
+		// to it (Arimo as Arial in the production configuration, 2026-12-02) reach bold too
+		if (!isCollection(ttfFile)) {
+			FontLoader.pinDeclaredWeight(list, ttfFile);
+			FontLoader.addWeightInstances(list, ttfFile);
+		}
 		return list;
+	}
+
+	private static boolean isCollection(final File file) throws IOException {
+		try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+			final byte[] tag = new byte[4];
+			raf.readFully(tag);
+			return "ttcf".equals(new String(tag, "ISO-8859-1"));
+		}
 	}
 
 	/**

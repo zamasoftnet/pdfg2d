@@ -85,6 +85,28 @@ public class VariableWeightInstancesTest {
 		assertEquals(bold.getFile(), bold.getFile(), "実体化は 1 度だけ");
 	}
 
+	/**
+	 * A {@code <font-file>} of a variable font registers the weights too (2026-12-02), so that an alias given to
+	 * it in the configuration (the alias elements reach every source of the element) reaches bold.
+	 */
+	@Test
+	public void fontFileRegistersTheWeights() throws Exception {
+		final FontCatalogBuilder catalog = new FontCatalogBuilder(new File(".").toURI(), null);
+		final List<FontSource> list = catalog.fontFile(FONT.getPath(), "embedded", 0, new FontFace());
+		final TreeSet<Integer> weights = new TreeSet<>();
+		for (final FontSource source : list) {
+			weights.add((int) source.getWeight().w);
+		}
+		assertEquals(new TreeSet<>(List.of(200, 300, 400, 500, 600, 700, 800, 900)), weights);
+		assertEquals(Map.of("wght", 700.0), find(list, Weight.W_700).getVariation());
+		// The face it declares (400, the attribute absent) draws 400, not the default instance ExtraLight
+		// (2026-12-02: Noto Sans Hebrew and Noto Sans KR default to Thin)
+		final OpenTypeFontSource regular = find(list, Weight.W_400);
+		assertEquals(Map.of("wght", 400.0), regular.getVariation());
+		final OpenTypeFontSource light = find(list, Weight.W_200);
+		assertTrue(advance(regular, 'm') > advance(light, 'm'), advance(regular, 'm') + " > " + advance(light, 'm'));
+	}
+
 	@Test
 	public void indexRestoresTheWeightInstances() throws Exception {
 		final List<FontSource> parsed = scan();

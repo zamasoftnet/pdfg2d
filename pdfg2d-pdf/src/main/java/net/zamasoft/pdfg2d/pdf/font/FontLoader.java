@@ -482,6 +482,40 @@ public final class FontLoader {
 	}
 
 	/**
+	 * Makes sources read from a variable font draw the weight they were declared with, where that is not the
+	 * file's default instance (2026-12-02). A {@code <font-file>} declares its weight (400 when the attribute is
+	 * absent) instead of reading it from the file, and Noto Sans Hebrew and Noto Sans KR default to Thin: their
+	 * 400 drew the Thin outlines. Weights outside the axis are left on the default instance.
+	 *
+	 * @param list     sources read from one file (not a TTC)
+	 * @param fontFile that file
+	 */
+	static void pinDeclaredWeight(final List<FontSource> list, final File fontFile) {
+		final double[] range = wghtRange(fontFile);
+		if (range == null) {
+			return;
+		}
+		for (final FontSource source : list) {
+			if (!(source instanceof OpenTypeFontSource base) || base.getVariation() != null) {
+				continue;
+			}
+			final double w = base.getWeight().w;
+			if (w != range[1] && w >= range[0] && w <= range[2]) {
+				base.setVariation(Map.of("wght", w));
+			}
+		}
+	}
+
+	private static double[] wghtRange(final File fontFile) {
+		try (final net.zamasoft.pdfg2d.font.FontFile probe = new net.zamasoft.pdfg2d.font.FontFile(fontFile)) {
+			return net.zamasoft.pdfg2d.font.VariableFontInstancer.axisRange(probe.getSfntFile(), "wght");
+		} catch (final Exception e) {
+			LOG.log(Level.FINE, "Not a variable font: " + fontFile, e);
+			return null;
+		}
+	}
+
+	/**
 	 * Adds copies with wght pinned at CSS weight steps (100-900, within the axis range)
 	 * to sources read from a variable font file (TrueType outlines with a wght axis) (2026-10-04).
 	 *
@@ -497,13 +531,7 @@ public final class FontLoader {
 	 * @param fontFile that file
 	 */
 	static void addWeightInstances(final List<FontSource> list, final File fontFile) {
-		final double[] range;
-		try (final net.zamasoft.pdfg2d.font.FontFile probe = new net.zamasoft.pdfg2d.font.FontFile(fontFile)) {
-			range = net.zamasoft.pdfg2d.font.VariableFontInstancer.axisRange(probe.getSfntFile(), "wght");
-		} catch (final Exception e) {
-			LOG.log(Level.FINE, "Not a variable font: " + fontFile, e);
-			return;
-		}
+		final double[] range = wghtRange(fontFile);
 		if (range == null) {
 			return;
 		}
