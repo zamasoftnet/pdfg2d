@@ -429,11 +429,23 @@ public final class CIDUtils {
 	}
 
 	/**
+	 * Writes one destination of a ToUnicode CMap in UTF-16: a code point above U+FFFF as its surrogate pair
+	 * (2026-12-05). Sixteen bits of it made U+1F600 extract as U+F600 and U+20BB7 (𠮷) as U+0BB7, a Tamil letter.
+	 */
+	private static void writeUnicode(final PDFOutput pout, final int unicode) throws IOException {
+		if (unicode > 0xFFFF && unicode <= Character.MAX_CODE_POINT) {
+			pout.writeBytes16(new int[] { Character.highSurrogate(unicode), Character.lowSurrogate(unicode) }, 0, 2);
+		} else {
+			pout.writeBytes16(unicode);
+		}
+	}
+
+	/**
 	 * Writes an identity ToUnicode CMap. Glyphs in {@code clusters} (ligatures)
 	 * map to all their characters with bfchar instead of the single code in
 	 * {@code unicodeArray}.
 	 */
-	private static void writeIdentityToUnicode(PDFOutput pout, int[] unicodeArray,
+	static void writeIdentityToUnicode(PDFOutput pout, int[] unicodeArray,
 			final java.util.Map<Integer, int[]> clusters) throws IOException {
 		if (clusters != null && !clusters.isEmpty()) {
 			unicodeArray = unicodeArray.clone();
@@ -520,13 +532,13 @@ public final class CIDUtils {
 			if (chars.length == 1) {
 				pout.writeBytes16(u.getFirstCode());
 				pout.writeBytes16(u.getLastCode());
-				pout.writeBytes16(chars[0]);
+				writeUnicode(pout, chars[0]);
 			} else {
 				pout.writeBytes16(u.getFirstCode());
 				pout.writeBytes16(u.getLastCode());
 				pout.startArray();
 				for (int j = 0; j < chars.length; ++j) {
-					pout.writeBytes16(chars[j]);
+					writeUnicode(pout, chars[j]);
 				}
 				pout.endArray();
 			}

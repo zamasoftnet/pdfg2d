@@ -72,7 +72,9 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 			case 0x3000:
 				return true;
 		}
-		return false;
+		// Variation selectors (2026-12-05): when no font has the variant, the base character stands alone, as in a
+		// browser. The VS16 after an emoji (U+2764 U+FE0F) was drawn as a box of its own
+		return (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0100 && c <= 0xE01EF);
 	}
 
 	public PDFFont createFont(String name, ObjectRef fontRef) {

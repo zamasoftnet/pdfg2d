@@ -24,4 +24,18 @@ class SpaceCIDFontTest {
 		assertEquals(500, font.getAdvance(font.toGID(0x0020)));
 		assertEquals(0, font.getAdvance(font.toGID(0x200B)));
 	}
+
+	/** A variation selector no font has is drawn as nothing, not as a box (2026-12-05). */
+	@Test
+	void variationSelectorsAreInvisible() {
+		final var source = SpaceCIDFontSource.INSTANCES_LTR;
+		for (final int c : new int[] { 0xFE00, 0xFE0E, 0xFE0F, 0xE0100, 0xE01EF }) {
+			assertTrue(source.canDisplay(c), "U+" + Integer.toHexString(c));
+		}
+		assertFalse(source.canDisplay(0xFE10));
+		assertFalse(source.canDisplay(0xE01F0));
+		final var font = (SpaceCIDFont) source.createFont("SPACE", null);
+		assertEquals(0, font.getAdvance(font.toGID(0xFE0F)));
+		assertEquals(0, font.getAdvance(font.toGID(0xE0100)));
+	}
 }
