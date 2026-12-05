@@ -1,7 +1,8 @@
 """Builds coverage-a.ttf and coverage-b.ttf, two test fonts that differ in what they cover (2026-11-29).
 
 CoverageA has the ASCII letters and the space; CoverageB has the ASCII letters and the Vietnamese letters
-u+01B0 (ư), u+1EC5 (ễ) and u+1EE3 (ợ). Set as "CoverageA, CoverageB", a Vietnamese word has to come wholly from
+u+01B0 (ư), u+1EC5 (ễ) and u+1EE3 (ợ); since 2026-12-05 also u+0259 (ə) and u+2060 (the word
+joiner, a visible box 600 wide). Set as "CoverageA, CoverageB", a Vietnamese word has to come wholly from
 CoverageB, not its plain letters from CoverageA and the others from CoverageB.
 
 Run: python make-coverage-fonts.py   (needs fontTools)
@@ -40,4 +41,4 @@ def build(path, family, extra):
 
 
 build("coverage-a.ttf", "CoverageA", [])
-build("coverage-b.ttf", "CoverageB", ["ư", "ễ", "ợ"])
+build("coverage-b.ttf", "CoverageB", ["ư", "ễ", "ợ", "ə", "\u2060"])

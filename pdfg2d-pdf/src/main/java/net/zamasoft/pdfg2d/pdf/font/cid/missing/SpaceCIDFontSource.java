@@ -45,6 +45,10 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 			case 0x202D:
 			case 0x202E:
 			case 0x2060:
+			case 0x2061:
+			case 0x2062:
+			case 0x2063:
+			case 0x2064:
 			case 0xFEFF:
 				// Space characters
 			case 0x007F:
@@ -75,6 +79,18 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 		// Variation selectors (2026-12-05): when no font has the variant, the base character stands alone, as in a
 		// browser. The VS16 after an emoji (U+2764 U+FE0F) was drawn as a box of its own
 		return (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0100 && c <= 0xE01EF);
+	}
+
+	/**
+	 * Whether this font takes the character before every font of a list (2026-12-05): the word joiner, the invisible
+	 * mathematical operators and the line and paragraph separators. A font that has them may give them a visible
+	 * width (Noto Serif and Noto Sans, 0.6em), where a browser shows nothing.
+	 *
+	 * @param c a character
+	 * @return true for those characters
+	 */
+	public static boolean isInvisible(final int c) {
+		return (c >= 0x2060 && c <= 0x2064) || c == 0x2028 || c == 0x2029;
 	}
 
 	public PDFFont createFont(String name, ObjectRef fontRef) {

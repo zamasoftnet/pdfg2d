@@ -379,6 +379,20 @@ public class FontManagerImpl implements FontManager, Closeable {
 					}
 					wordFont = this.fontForWord(ch, off + k, wordEnd - k);
 				}
+				// Invisible characters come from the space font before any font of the list (2026-12-05): Noto Serif and
+				// Noto Sans at the end of the generic chains draw the word joiner as a glyph 0.6em wide, which widened
+				// a book's tate-chu-yoko page numbers ("\2060" before the number) and shrank the number in it
+				final boolean invisible = SpaceCIDFontSource.isInvisible(cc);
+				if (invisible) {
+					final FontMetricsImpl space = (FontMetricsImpl) this.fontListMetrics
+							.getFontMetrics(this.fontListMetrics.getLength() - 2);
+					if (space != this.fontMetrics) {
+						this.glyphBreak();
+						this.fontMetrics = space;
+					}
+					this.fontBound = this.fontListMetrics.getLength() - 2;
+					this.zw = false;
+				}
 				final boolean inWord = k < wordEnd && wordFont != -1;
 				if (inWord) {
 					final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(wordFont);
@@ -399,7 +413,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.glyphBreak();
 					this.initFont();
 				}
-				if (!this.zw && !inWord) {
+				if (!this.zw && !inWord && !invisible) {
 					// Switch to a higher-priority font if available
 					for (int j = 0; j < this.fontBound; ++j) {
 						FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(j);
@@ -506,18 +520,48 @@ public class FontManagerImpl implements FontManager, Closeable {
 		/**
 		 * The first font of the list that has every character of a word, or -1. The space and missing-glyph fonts at the
 		 * end of the list (getFontListMetrics) are not candidates: the missing-glyph font "has" every character.
+		 *
+		 * <p>
+		 * A Chinese, Japanese or Korean font is passed over when a font before it, not one of those, has some letter of
+		 * the word and a later one of that kind has all of it (2026-12-05). The Latin letters of those fonts belong to
+		 * their own text: with the generic serif, the Azerbaijani "Azərbaycanın" (Minion Pro has no ə) came from the
+		 * Adobe-Japan1 Mincho, in its half-width letters with a full-width ə, where Noto Serif further down has it all.
+		 * A word whose letters the fonts before do not have at all (Greek in a Japanese text with the base-14 Times,
+		 * or any word in a Japanese font the author chose first) still takes it.
+		 * </p>
 		 */
 		private int fontForWord(final char[] ch, final int off, final int len) {
-			fonts: for (int j = 0; j < this.fontListMetrics.getLength() - 2; ++j) {
+			// the first CJK font with the whole word, taken when no other font has it
+			int cjk = -1;
+			// whether a font before, not a CJK one, has some letter of the word
+			boolean western = false;
+			for (int j = 0; j < this.fontListMetrics.getLength() - 2; ++j) {
 				final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(j);
-				for (int i = 0; i < len; ++i) {
-					if (!metrics.canDisplay(ch[off + i])) {
-						continue fonts;
+				boolean all = true, some = false;
+				for (int i = 0; i < len && (all || !some && !western); ++i) {
+					if (metrics.canDisplay(ch[off + i])) {
+						some = true;
+					} else {
+						all = false;
 					}
 				}
-				return j;
+				if (all) {
+					if (!western || !isCjk(metrics)) {
+						return j;
+					}
+					if (cjk == -1) {
+						cjk = j;
+					}
+				} else if (some && !western && !isCjk(metrics)) {
+					western = true;
+				}
 			}
-			return -1;
+			return cjk;
+		}
+
+		/** A font of Chinese, Japanese or Korean text: it has a kana, an ideograph or a Hangul syllable. */
+		private static boolean isCjk(final FontMetricsImpl metrics) {
+			return metrics.canDisplay(0x3042) || metrics.canDisplay(0x4E00) || metrics.canDisplay(0xAC00);
 		}
 
 		private void endRun() {

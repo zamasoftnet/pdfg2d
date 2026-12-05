@@ -34,8 +34,14 @@ import net.zamasoft.zstream.resolver.protocol.file.FileSource;
 public class WordFontTest {
 	/** The font of each glyph, in order. */
 	private static List<String> fonts(final String s) throws Exception {
+		return fonts(s, "CoverageA", "CoverageB");
+	}
+
+	/** The font of each glyph, in order, with the font list of these families. */
+	private static List<String> fonts(final String s, final String... families) throws Exception {
 		final var fsm = new PDFFontSourceManager();
-		for (final String[] f : new String[][] { { "coverage-a.ttf", "CoverageA" }, { "coverage-b.ttf", "CoverageB" } }) {
+		for (final String[] f : new String[][] { { "coverage-a.ttf", "CoverageA" }, { "coverage-b.ttf", "CoverageB" },
+				{ "ipaexm.ttf", "IPAexMincho" } }) {
 			final var face = new FontFace();
 			face.src = new FileSource(DemoUtils.getResourceFile(f[0]));
 			face.fontFamily = FontFamilyList.create(f[1]);
@@ -79,8 +85,11 @@ public class WordFontTest {
 				// nothing to release
 			}
 		});
-		shaper.fontStyle(new FontStyleImpl(new FontFamilyList(new net.zamasoft.pdfg2d.gc.font.FontFamily("CoverageA"),
-				new net.zamasoft.pdfg2d.gc.font.FontFamily("CoverageB")), 100, Style.NORMAL,
+		final var list = new net.zamasoft.pdfg2d.gc.font.FontFamily[families.length];
+		for (int i = 0; i < families.length; ++i) {
+			list[i] = new net.zamasoft.pdfg2d.gc.font.FontFamily(families[i]);
+		}
+		shaper.fontStyle(new FontStyleImpl(new FontFamilyList(list), 100, Style.NORMAL,
 				Weight.W_400, Direction.LTR, TextLayoutHandler.DEFAULT_FONT_POLICY));
 		final char[] text = s.toCharArray();
 		shaper.characters(0, text, 0, text.length);
@@ -109,5 +118,37 @@ public class WordFontTest {
 		final var fonts = fonts("được");
 		assertEquals("CoverageB", fonts.get(1));
 		assertEquals("CoverageA", fonts.get(3));
+	}
+
+	/**
+	 * A Japanese font before is passed over for a Latin font after it that has the whole word, when a Latin font
+	 * before has some of its letters (2026-12-05): "Azərbaycan" came from the half-width letters of the Mincho.
+	 */
+	@Test
+	public void aLatinWordPassesOverAJapaneseFont() throws Exception {
+		assertEquals(List.of("CoverageB"), fonts("Azərbaycan", "CoverageA", "IPAexMincho", "CoverageB").stream()
+				.distinct().toList());
+		// No Latin font after has it all: the Japanese font, as before
+		assertEquals(List.of("IPAexMincho"), fonts("Azərbaycan", "CoverageA", "IPAexMincho").stream().distinct()
+				.toList());
+	}
+
+	/** A word the fonts before do not have at all stays in the Japanese font: the one the author put first, or a lone ə. */
+	@Test
+	public void aJapaneseFontFirstKeepsTheWord() throws Exception {
+		assertEquals(List.of("IPAexMincho"), fonts("Azərbaycan", "IPAexMincho", "CoverageB").stream().distinct()
+				.toList());
+		assertEquals(List.of("IPAexMincho"), fonts("ə", "CoverageA", "IPAexMincho", "CoverageB"));
+	}
+
+	/**
+	 * The word joiner and the invisible operators come from the space font even when a font of the list has them
+	 * (2026-12-05): CoverageB's is a box 600 wide, as Noto Serif's U+2060 that widened a book's page numbers.
+	 */
+	@Test
+	public void theWordJoinerIsInvisible() throws Exception {
+		assertEquals(List.of("CoverageB", "CoverageB", "SPACE", "CoverageB", "CoverageB"), fonts("ab⁠cd",
+				"CoverageB"));
+		assertEquals("SPACE", fonts("x⁢y", "CoverageB").get(1));
 	}
 }
