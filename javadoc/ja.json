@@ -149,6 +149,11 @@
     "en": "Returns the ligature for a sequence of glyphs with OpenType feature\nsettings applied. The default preserves the existing implementation's\nligature behaviour, except that an explicitly disabled {@code liga}\nfeature suppresses it.\n\n@param gid      the glyph ID\n@param cid      the character ID\n@param features the feature settings (never {@code null})\n@return the ligature glyph ID, or a negative value\n@since 1.3",
     "ja": "OpenTypeのフィーチャーの設定を適用して、グリフの並びに対する合字を返します。既定では既存の実装の合字の動作を保ちますが、{@code liga}フィーチャーが明示的に無効にされている場合は合字にしません。\n\n@param gid      グリフID\n@param cid      文字ID\n@param features フィーチャーの設定({@code null}不可)\n@return 合字のグリフID、または負の値\n@since 1.3"
   },
+  "net.zamasoft.pdfg2d.font.Font#getLongLigature(int,char[],int,int,FontFeatureSet)": {
+    "hash": "b5b9573be04797d4",
+    "en": "Returns the ligature of three or more characters that starts with a character and goes on with the characters\nafter it (2026-11-29). Pairs come from {@link #getLigature(int, int, FontFeatureSet)} one character at a time;\na longer ligature without the shorter ones on the way (an icon font's names) needs the whole sequence.\n\n@param gid      the glyph ID of the first character (toGID)\n@param ch       the characters\n@param off      the index in {@code ch} of the character after the first\n@param len      the characters available from {@code off}\n@param features the feature settings (never {@code null})\n@return the ligature glyph ID in the high 32 bits and the characters it takes, with the first, in the low 32\n        bits, or -1 if none\n@since 1.3",
+    "ja": "ある文字で始まり、その後の文字が続く、3文字以上の合字を返します(2026-11-29)。2文字の組は\n{@link #getLigature(int, int, FontFeatureSet)}から1文字ずつ得られますが、途中に短い合字を持たない\n長い合字(アイコンフォントの名前)には、並び全体が要ります。\n\n@param gid      最初の文字のグリフID(toGID)\n@param ch       文字の並び\n@param off      {@code ch}の中の、最初の文字の次の文字の位置\n@param len      {@code off}から使える文字の数\n@param features フィーチャーの設定({@code null}不可)\n@return 上位32ビットに合字のグリフID、下位32ビットに合字が取る文字の数(最初の文字を含む)、\n        無ければ-1\n@since 1.3"
+  },
   "net.zamasoft.pdfg2d.font.Font#getPlacementAdjustment(int,net.zamasoft.pdfg2d.gc.font.FontFeatureSet)": {
     "hash": "c4ea368f1650a4c8",
     "en": "Returns the glyph's placement adjustment (in font design units, along the\nwriting axis) from the enabled features' GPOS single adjustments — the\nvisual shift of the glyph shape that does not move the pen (e.g.\n{@code palt} xPlacement). The default is 0 so existing implementations\nkeep their behaviour.\n\n@param gid      the glyph ID\n@param features the feature settings (never {@code null})\n@return the placement adjustment (usually negative for {@code palt})\n@since 1.3",
@@ -163,6 +168,16 @@
     "hash": "86ebc91ab808d8c1",
     "en": "Returns the width of the glyph.\n\n@param gid the glyph ID\n@return the width",
     "ja": "グリフの幅を返します。\n\n@param gid グリフID\n@return 幅"
+  },
+  "net.zamasoft.pdfg2d.font.Font#isMissingGlyphFont()": {
+    "hash": "cdc1272d78eaf8a5",
+    "en": "Whether this is the font that draws a box for each character no other font has (2026-11-30). It \"displays\" every\ncode point, but with the code point's box, not a glyph: an Arabic letter must not be replaced by its presentation\nform there ({@code ArabicJoining}), or the box and the extracted text show the presentation form instead of the\nletter. The default is false.\n\n@return whether this is the missing-glyph font\n@since 1.3",
+    "ja": "他のどのフォントにも無い文字ごとに箱を描くフォントかどうかを返します(2026-11-30)。このフォントは\nあらゆる符号位置を「表示」しますが、グリフではなくその符号位置の箱を描きます。そこではアラビア文字を\n表示形に置き換えてはいけません({@code ArabicJoining})。置き換えると、箱と抽出されるテキストが、\n文字ではなく表示形のものになります。既定はfalseです。\n\n@return 欠落グリフ用のフォントかどうか\n@since 1.3"
+  },
+  "net.zamasoft.pdfg2d.font.Font#substitutes(int,FontFeatureSet)": {
+    "hash": "06dae7ce92a8c7fe",
+    "en": "Whether the features' substitutions change the glyph of a character in this font, without registering anything\n(2026-11-30: the contextual forms of Arabic letters take the font's own form when it has one, else a presentation\nform, {@code ArabicJoining.glyph}). The default is false.\n\n@param c        the character\n@param features the features to apply\n@return whether the glyph changes\n@since 1.3",
+    "ja": "フィーチャーの置換が、このフォントでの文字のグリフを変えるかどうかを、何も登録せずに返します\n(2026-11-30。アラビア文字の文脈形は、フォント自身の形があればそれを、無ければ表示形を取ります。\n{@code ArabicJoining.glyph})。既定はfalseです。\n\n@param c        文字\n@param features 適用するフィーチャー\n@return グリフが変わるかどうか\n@since 1.3"
   },
   "net.zamasoft.pdfg2d.font.Font#toGID(int)": {
     "hash": "ccd1209b090dce69",
@@ -253,6 +268,11 @@
     "hash": "fa98d929b4a08d8b",
     "en": "Returns the ligature glyph ID for the given glyph and following character.\nOpenType feature policy is applied by the font implementation.\n\n@param gid the current glyph ID\n@param cid the following character code\n@return the ligature glyph ID, or a negative value if none exists",
     "ja": "指定したグリフと後続の文字に対する合字のグリフIDを返します。\nOpenTypeのフィーチャーの方針はフォントの実装が適用します。\n\n@param gid 現在のグリフID\n@param cid 後続の文字コード\n@return 合字のグリフID。無い場合は負の値"
+  },
+  "net.zamasoft.pdfg2d.font.FontMetricsImpl#getLongLigature(int,char[],int,int)": {
+    "hash": "69e8a519af7b5916",
+    "en": "Returns the ligature of three or more characters starting with a character (Font#getLongLigature).\n\n@param gid the glyph ID of the first character\n@param ch  the characters\n@param off the index of the character after the first\n@param len the characters available from {@code off}\n@return the ligature glyph ID in the high 32 bits and its length in characters in the low ones, or -1",
+    "ja": "ある文字で始まる3文字以上の合字を返します(Font#getLongLigature)。\n\n@param gid 最初の文字のグリフID\n@param ch  文字の並び\n@param off 最初の文字の次の文字の位置\n@param len {@code off}から使える文字の数\n@return 上位32ビットに合字のグリフID、下位に文字数での長さ、または-1"
   },
   "net.zamasoft.pdfg2d.font.FontSource": {
     "hash": "f46dcb061877bd21",
@@ -1059,6 +1079,11 @@
     "en": "Returns the first enabled ligature for a font-glyph pair, using the\ndocumented feature precedence.",
     "ja": "フォントのグリフの組に対して、文書化したフィーチャーの優先順位に従い、最初に有効な合字を返します。"
   },
+  "net.zamasoft.pdfg2d.font.otf.OpenTypeFont#gsubLongLigature(int,char[],int,int,net.zamasoft.pdfg2d.gc.font.FontFeatureSet)": {
+    "hash": "9ea0ddf2b2f7fe64",
+    "en": "The ligature of three or more components that starts with a character and goes on with the characters after\nit, in font glyph ids: the ligature glyph in the high 32 bits, the characters it takes (with the first) in the\nlow ones, or -1. Features are tried in the order of {@link #gsubLigature(int, int, FontFeatureSet)}; within a\nfeature the first ligature of the first glyph that matches wins (the order of the font's ligature sets, longest\nfirst by convention). Only characters of the basic plane are matched.\n\n@param first    the font glyph of the first character\n@param ch       the characters\n@param off      the index in {@code ch} of the character after the first\n@param len      the characters available from {@code off}\n@param features the feature settings, or null for {@code rlig} and {@code liga} alone\n@return the ligature and its length, or -1",
+    "ja": "ある文字で始まり、その後の文字が続く、3つ以上の構成要素からなる合字を、フォントのグリフIDで返します:\n上位32ビットに合字のグリフ、下位に合字が取る文字の数(最初の文字を含む)、無ければ-1です。フィーチャーは\n{@link #gsubLigature(int, int, FontFeatureSet)}の順に試します。1つのフィーチャーの中では、最初のグリフの\n合字のうち最初に一致したものを取ります(フォントの合字セットの順。慣例では長いものが先)。基本多言語面の\n文字だけを照合します。\n\n@param first    最初の文字の、フォントのグリフ\n@param ch       文字の並び\n@param off      {@code ch}の中の、最初の文字の次の文字の位置\n@param len      {@code off}から使える文字の数\n@param features フィーチャーの設定。{@code rlig}と{@code liga}だけにする場合はnull\n@return 合字とその長さ、または-1"
+  },
   "net.zamasoft.pdfg2d.font.otf.OpenTypeFont#hasColorLayers(int)": {
     "hash": "0ea5f6bd97fc05a1",
     "en": "Returns whether the given font glyph id has COLR layers.\n\n@param fontGid the font glyph id\n@return {@code true} if it is a color glyph",
@@ -1083,6 +1108,21 @@
     "hash": "eb9f703a4824401e",
     "en": "GSUB {@code liga} pairs: key {@code (firstGid << 32) | secondGid} to\nligature glyph. Replaced the boxed Map with a primitive index (2026-08-01, 95-point plan\nincrement 3): this shaping hot path looks up every glyph pair.",
     "ja": "GSUBの{@code liga}の組です。キー{@code (firstGid << 32) | secondGid}から\n合字のグリフへ対応付けます。boxedのMapをプリミティブの索引に置き換えました(2026-08-01、95点計画の\n増分3)。シェーピングで頻繁に通る経路で、グリフの組ごとに引くためです。"
+  },
+  "net.zamasoft.pdfg2d.font.otf.OpenTypeFont#longLigatureFirsts": {
+    "hash": "a22a1009cef49022",
+    "en": "The first glyphs of {@link #longLigatures}, so that a glyph that starts none costs one bit test.",
+    "ja": "{@link #longLigatures}の最初のグリフです。どの合字も始めないグリフは、1回のビットの検査で済みます。"
+  },
+  "net.zamasoft.pdfg2d.font.otf.OpenTypeFont#longLigatures": {
+    "hash": "f65c91b7e9127c31",
+    "en": "GSUB ligatures of three or more components, per feature ({@code liga}, {@code clig}, {@code dlig},\n{@code hlig}; null when the font has none): first glyph to its ligatures in GSUB order (2026-11-29). An icon\nfont (Material Icons) makes {@code navigate_before} one glyph of 15 components with no shorter ligature on the\nway, and {@code ffi} in many text fonts has no {@code ff + i} pair: only pairs were read, and the name of the\nicon was printed.",
+    "ja": "3つ以上の構成要素からなるGSUBの合字を、フィーチャー({@code liga}、{@code clig}、{@code dlig}、\n{@code hlig}。フォントに無ければnull)ごとに、最初のグリフからその合字(GSUBの順)への対応として持ちます\n(2026-11-29)。アイコンフォント(Material Icons)は{@code navigate_before}を、途中に短い合字の無い、\n15の構成要素からなる1つのグリフにします。多くの本文用のフォントの{@code ffi}にも{@code ff + i}の組が\nありません。2つの組しか読んでいなかったので、アイコンの名前がそのまま印字されていました。"
+  },
+  "net.zamasoft.pdfg2d.font.otf.OpenTypeFont#rligLigatures": {
+    "hash": "8d013f68cd265f12",
+    "en": "GSUB {@code rlig} pairs (required ligatures, always on; CSS cannot turn them off, 2026-11-29). Material Icons\nkeeps all of its icon names there, and they were not read.",
+    "ja": "GSUBの{@code rlig}の組です(必須の合字で、常に有効。CSSで無効にはできません。2026-11-29)。Material Iconsは\nアイコンの名前をすべてここに持っていて、それが読まれていませんでした。"
   },
   "net.zamasoft.pdfg2d.font.otf.OpenTypeFont#substituteFeatures(int,net.zamasoft.pdfg2d.gc.font.FontFeatureSet)": {
     "hash": "836e5ecffc7fc264",
@@ -3194,6 +3234,21 @@
     "en": "Transform at the most recent {@link GC#begin()} call for this Graphics2D.\n<p>\n{@link GC#resetState()} returns to the most recent {@code begin()},\nnot to the construction of BridgeGraphics2D. When restoring an absolute transform\nin a child context, apply only the difference from this base transform to GC.\n</p>",
     "ja": "このGraphics2D用に直近の{@link GC#begin()}を呼んだ時点の変換。\n<p>\n{@link GC#resetState()}はBridgeGraphics2Dの構築時ではなく、直近の\n{@code begin()}へ戻る。従って子コンテキストで絶対変換を復元するときは、\nこの基準変換からの差分だけをGCへ適用する。\n</p>"
   },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#current()": {
+    "hash": "98af22739e6ff416",
+    "en": "The GC, with this Graphics2D's state the current one (2026-11-30): the states of the children created after this\none and still open are closed first, and this one's, if the use of an older one closed it, is opened again on\ntop. The Graphics2Ds Batik gets are independent of one another, as AWT's are, but all of them draw through one\nGC, which restores only its newest state. Batik 1.19 does not dispose the child it creates for the clip of a node\nit paints offscreen (a group with both a clip-path and an opacity, a filter or a mask:\n{@code AbstractGraphicsNode.paint} overwrites {@code baseG2d} with that child and disposes only the one it\ncreates from it), so the clip stayed on the GC and cut off the node's later siblings: a logo lost its letters,\ndrawn after a translucent, clipped shadow layer.\n\n@return the GC, null once disposed",
+    "ja": "このGraphics2Dの状態を現在の状態にしたGCを返します(2026-11-30): これより後に作られてまだ開いている子の\n状態を先に閉じ、古いものを使ったためにこのものの状態が閉じられていれば、上に開き直します。Batikが受け取る\nGraphics2Dは、AWTのものと同じく互いに独立していますが、すべてが1つのGCを通して描き、GCは最も新しい状態しか\n戻しません。Batik 1.19は、オフスクリーンで描くノード(clip-pathと、不透明度・フィルタ・マスクのいずれかを\n併せ持つグループ)のクリップのために作る子をdisposeしません({@code AbstractGraphicsNode.paint}は\n{@code baseG2d}をその子で上書きし、そこから作ったものだけをdisposeします)。そのためクリップがGCに残り、\nそのノードの後の兄弟を切り取っていました: 半透明でクリップされた影のレイヤーの後に描かれる、ロゴの文字が\n消えていました。\n\n@return GC。dispose後はnull"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#deviceScale": {
+    "hash": "37a17518f272f440",
+    "en": "Device pixels per unit of this Graphics2D's own space (2026-11-26; 1 by default). Batik rasterizes a filter, a\nmask and the like at the resolution {@link #getTransform()} reports; it was this space itself, so an SVG drawn at\n1.86pt a unit had its filtered text at 39 dpi. {@link #getTransform()} reports the transform scaled by it and\n{@link #setTransform(AffineTransform)} takes it back off, so what is drawn keeps its place and size.",
+    "ja": "このGraphics2D自身の空間の1単位あたりのデバイスピクセル数です(2026-11-26。既定は1)。Batikはフィルタや\nマスクなどを、{@link #getTransform()}が報告する解像度でラスター化します。それがこの空間そのものだったため、\n1単位を1.86ptで描いたSVGで、フィルタの掛かったテキストが39dpiになっていました。{@link #getTransform()}は\n変換をこの値で拡大して報告し、{@link #setTransform(AffineTransform)}はそれを外して受け取るので、描くものの\n位置と大きさは変わりません。"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#finalize()": {
+    "hash": "0433065764f4a3ab",
+    "en": "Does nothing: {@link java.awt.Graphics#finalize()} disposes, which closed GC states on the finalizer thread\n(see {@link #openChildren}). A child that is never disposed is closed by the dispose of an earlier child or of\nthe root, on the drawing thread.",
+    "ja": "何もしません: {@link java.awt.Graphics#finalize()}はdisposeし、それがファイナライザのスレッドでGCの状態を\n閉じていました({@link #openChildren}を参照)。disposeされない子は、それより前の子かルートのdisposeが、\n描画のスレッドで閉じます。"
+  },
   "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#fontPolicy": {
     "hash": "399682d30f3f3323",
     "en": "Applies the caller's PDF font policy to text originating from Java2D as well.",
@@ -3203,6 +3258,31 @@
     "hash": "6251c718f3670a83",
     "en": "Handle to the GC state pushed by {@link #create()}. Closed by {@link #dispose()}.\n<p>\nThe Graphics2D contract discards state changes (clip, transform, etc.) in a child context\nobtained via create() when dispose() is called. However, GC clips can only shrink through intersection,\nso create() must save the state with {@link GC#begin()} and dispose() must restore it;\notherwise, the child's clip leaks into the parent. Batik (SVG) repeats\ncreate() -> clip() -> draw -> dispose() for each clipped element.\nWithout this handling, each subsequent clip keeps intersecting the previous clip,\ncausing drawings to disappear (2026-08-07, found in yahoo.co.jp icons).\n</p>",
     "ja": "{@link #create()}時に積んだGC状態のハンドル。{@link #dispose()}で閉じる。\n<p>\nGraphics2Dの契約ではcreate()で得た子コンテキストの状態変更(クリップ・\n変換等)はdispose()で破棄されるが、GCのクリップは交差のみで狭める方向\nにしか変更できないため、create()時に{@link GC#begin()}で状態を保存し\ndispose()で復元しないと子のクリップが親へ漏れる。Batik(SVG)は\nクリップ付き要素ごとにcreate()→clip()→描画→dispose()を繰り返すため、\nこの対応がないと2つ目以降のクリップが前のクリップと交差し続けて\n描画が消える(2026-08-07、yahoo.co.jpのアイコンで発覚)。\n</p>"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#getGC()": {
+    "hash": "a3612b468eb7a159",
+    "en": "@return the GC, with this Graphics2D's state the current one ({@link #current()}): what is drawn on it directly\n        takes this Graphics2D's clip and transform",
+    "ja": "@return このGraphics2Dの状態を現在の状態にしたGC({@link #current()})。直接描いたものには、\n        このGraphics2Dのクリップと変換が掛かります"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#getRenderingHints()": {
+    "hash": "da6e9e566b1381c0",
+    "en": "A copy, as Graphics2D's contract has it (2026-11-26). Batik saves the hints with this before it adds a node's\nown (shape-rendering, text-rendering) and puts the saved ones back after the node; with the live map the saved\nones took the node's in too, so a node's crispEdges stayed on its later siblings (codex).",
+    "ja": "Graphics2Dの規約どおり、写しを返します(2026-11-26)。Batikは、ノード自身のヒント(shape-rendering、\ntext-rendering)を加える前にこれでヒントを保存し、ノードの後で保存したものを戻します。生きたマップを返して\nいたため、保存したものにもノードのヒントが入り、あるノードのcrispEdgesが後の兄弟に残っていました(codex)。"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#rasterBounds": {
+    "hash": "59e5d6a95627ca8c",
+    "en": "Where rasterizing is of use, in the coordinates {@link #clip} is kept in (2026-11-26), or null for anywhere. It is\nno clip of the drawing: {@link #getClip()} reports it, intersected with the clip, and Batik rasterizes a filter, a\nmask or a clip path only where that area meets it. With {@link #deviceScale} a filter region much larger than the\nimage (userSpaceOnUse, overflow: visible) would otherwise be rasterized whole at the fine scale (codex: 625M\npixels).",
+    "ja": "ラスター化が役に立つ範囲です。{@link #clip}を保持する座標で表し(2026-11-26)、どこでもよければnullです。\n描画のクリップではありません: {@link #getClip()}がクリップと交わらせて報告し、Batikはフィルタ、マスク、\nクリップパスを、その範囲と重なる所でだけラスター化します。これが無いと、{@link #deviceScale}があるときに、\n画像よりずっと大きいフィルタの領域(userSpaceOnUse、overflow: visible)が、細かい倍率で丸ごとラスター化\nされます(codex: 6億2500万ピクセル)。"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#setDeviceScale(double)": {
+    "hash": "70a54bdbb7e85ffc",
+    "en": "Sets {@link #deviceScale} (before anything is drawn).",
+    "ja": "{@link #deviceScale}を設定します(何かを描く前に)。"
+  },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#setRasterBounds(Shape)": {
+    "hash": "e662151753a0ebcc",
+    "en": "Sets {@link #rasterBounds}, given in the current user space.",
+    "ja": "{@link #rasterBounds}を、現在のユーザー空間で与えて設定します。"
   },
   "net.zamasoft.pdfg2d.g2d.gc.G2DGC": {
     "hash": "86ae40f2f9f7b483",
@@ -3529,6 +3609,11 @@
     "en": "Opens a semantic replacement scope. Everything drawn until the returned\nhandle is closed is represented to text extractors and assistive\ntechnology by {@code logicalText}, while the enclosed drawing operations\nremain unchanged visually. A typical use is one visually reordered line\nwhose glyph runs are painted in visual order.\n\n<p>\nAlways close the returned state, preferably with try-with-resources. Calls\nmade while a replacement scope is already open may return a no-op state;\ncallers must therefore put the complete replacement text on the outermost\nscope.\n</p>\n\n<p>\nThe default implementation does nothing and returns\n{@link #NO_OP_STATE}, preserving output for back-ends that do not expose a\nsemantic text replacement facility.\n</p>\n\n@param logicalText the replacement text in logical reading order\n@return a handle that closes the replacement scope; never {@code null}\n@throws GraphicsException if a graphics error occurs\n@since 1.3",
     "ja": "意味上の置き換えのスコープを開きます。返されたハンドルを閉じるまでに描いたものはすべて、\nテキスト抽出器や支援技術に対しては{@code logicalText}として表されます。囲まれた描画操作の\n見た目は変わりません。典型的な用途は、表示順に並べ替えた行のグリフの並びを表示順に描く場合です。\n\n<p>\n返された状態は必ず閉じてください。try-with-resourcesを使うのが望ましいです。置き換えのスコープが\nすでに開いている間の呼び出しは、何もしない状態を返すことがあります。そのため呼び出し側は、\n置き換えテキストの全体を一番外側のスコープに渡す必要があります。\n</p>\n\n<p>\n既定の実装は何もせず{@link #NO_OP_STATE}を返し、意味上のテキストの置き換えの機能を持たない\n出力先の出力を変えません。\n</p>\n\n@param logicalText 論理的な読み順での置き換えテキスト\n@return 置き換えのスコープを閉じるハンドル。{@code null}にはならない\n@throws GraphicsException グラフィックのエラーが発生した場合\n@since 1.3"
   },
+  "net.zamasoft.pdfg2d.gc.GC#beginTextRole(net.zamasoft.pdfg2d.gc.text.TextRole)": {
+    "hash": "eb3c76a2b96fbe89",
+    "en": "Opens a text role scope: the text drawn until the returned handle is closed is, to a reader, what\n{@code role} says (ruby, an emphasis mark, a margin box, a footnote). Drawing is unchanged; back-ends that\nexpose text to reading aids record the role with the text. Scopes nest, and the innermost role that names a\nkind of text wins (see {@link net.zamasoft.pdfg2d.gc.text.TextRole}).\n\n<p>\nAlways close the returned state, preferably with try-with-resources. The default implementation does nothing\nand returns {@link #NO_OP_STATE}, preserving output for back-ends that do not expose text roles.\n</p>\n\n@param role the role of the enclosed text\n@return a handle that closes the scope; never {@code null}\n@throws GraphicsException if a graphics error occurs\n@since 1.3",
+    "ja": "テキストの役割のスコープを開きます: 返されたハンドルを閉じるまでに描いたテキストは、読み手にとって\n{@code role}が示すもの(ルビ、圏点、ページのマージンボックス、脚注)です。描画は変わりません。テキストを\n支援技術に見せるバックエンドは、テキストとともに役割を記録します。スコープは入れ子にでき、テキストの種類を\n示す役割のうち最も内側のものが勝ちます({@link net.zamasoft.pdfg2d.gc.text.TextRole}を参照)。\n\n<p>\n返された状態は必ず閉じてください。try-with-resourcesを使うのが望ましいです。既定の実装は何もせず\n{@link #NO_OP_STATE}を返し、テキストの役割を見せないバックエンドの出力を変えません。\n</p>\n\n@param role 囲むテキストの役割\n@return スコープを閉じるハンドル。{@code null}にはなりません\n@throws GraphicsException グラフィックのエラーが発生した場合\n@since 1.3"
+  },
   "net.zamasoft.pdfg2d.gc.GC#clip(Shape)": {
     "hash": "90ccac7bb209dc8e",
     "en": "Intersects the current clip with the given shape.\n\n@param shape the clip shape\n@throws GraphicsException if a graphics error occurs",
@@ -3628,6 +3713,11 @@
     "hash": "ce527694f72c28eb",
     "en": "Returns the line width.\n\n@return the line width",
     "ja": "線の太さを返します。\n\n@return 線の太さ"
+  },
+  "net.zamasoft.pdfg2d.gc.GC#getRasterResolution()": {
+    "hash": "04703502f4628456",
+    "en": "The resolution, in dots per inch of 72-unit inches of the space {@link #getTransform()} maps to, at which what\ncannot stay vector (an SVG filter or mask) is rasterized (2026-11-26). The default, 72, is one dot per unit of\nthat space; a PDF returns its filter resolution ({@code PDFParams.filterRasterDpi}).\n\n@return dots per inch",
+    "ja": "ベクターのままにできないもの(SVGのフィルタやマスク)をラスター化する解像度です。{@link #getTransform()}が\n写す先の空間の、72単位を1インチとしたインチあたりのドット数で表します(2026-11-26)。既定の72は、その空間の\n1単位に1ドットです。PDFはフィルタの解像度({@code PDFParams.filterRasterDpi})を返します。\n\n@return インチあたりのドット数"
   },
   "net.zamasoft.pdfg2d.gc.GC#getStrokeAlpha()": {
     "hash": "45927a5ccc0dce5c",
@@ -3924,6 +4014,11 @@
     "en": "Records one semantic replacement scope for later vector replay. A nested\nrequest is a no-op so the replacement is never duplicated.",
     "ja": "後でベクターとして再生するために、意味上のテキスト置換の範囲を1つ記録します。入れ子になった要求は何もしないので、置換が重複することはありません。"
   },
+  "net.zamasoft.pdfg2d.gc.RecorderGC#beginTextRole(net.zamasoft.pdfg2d.gc.text.TextRole)": {
+    "hash": "43b63ba0d823da26",
+    "en": "Records one text role scope for later replay. Unlike text replacement, role scopes nest.",
+    "ja": "後で再生するために、テキストの役割のスコープを1つ記録します。テキストの置き換えと違い、役割のスコープは\n入れ子にできます。"
+  },
   "net.zamasoft.pdfg2d.gc.RecorderGC#getPage()": {
     "hash": "ae750c433507d5bf",
     "en": "Returns the page containing the recorded operations.\n\n@return the recorded page",
@@ -3933,6 +4028,11 @@
     "hash": "1ccff02bd959be59",
     "en": "Opens a semantic text-replacement scope during replay.",
     "ja": "再生時に、意味上のテキスト置換の範囲を開きます。"
+  },
+  "net.zamasoft.pdfg2d.gc.RecorderGC.BeginTextRole": {
+    "hash": "cf45d6323d7e9c81",
+    "en": "Opens a text role scope during replay ({@link GC#beginTextRole}).\n\n@since 1.3",
+    "ja": "再生のときに、テキストの役割のスコープを開きます({@link GC#beginTextRole})。\n\n@since 1.3"
   },
   "net.zamasoft.pdfg2d.gc.RecorderGC.ClipText": {
     "hash": "9373b9d62e0a3965",
@@ -3948,6 +4048,11 @@
     "hash": "4a060b5c0f680307",
     "en": "Closes the current semantic text-replacement scope during replay.",
     "ja": "再生時に、現在の意味上のテキスト置換の範囲を閉じます。"
+  },
+  "net.zamasoft.pdfg2d.gc.RecorderGC.EndTextRole": {
+    "hash": "e666c202616fe3c5",
+    "en": "Closes the innermost text role scope during replay.\n\n@since 1.3",
+    "ja": "再生のときに、最も内側のテキストの役割のスコープを閉じます。\n\n@since 1.3"
   },
   "net.zamasoft.pdfg2d.gc.RecorderGC.FillBlurred": {
     "hash": "d6fd283edc30775e",
@@ -4018,6 +4123,11 @@
     "hash": "185e6b87a76e1488",
     "en": "Represents a font face configuration.\n\n@author MIYABE Tatsuhiko\n@since 1.0",
     "ja": "フォントフェイスの設定を表します。\n\n@author MIYABE Tatsuhiko\n@since 1.0"
+  },
+  "net.zamasoft.pdfg2d.gc.font.FontFace#fontWeightMax": {
+    "hash": "45182e88535a6521",
+    "en": "The upper end of a range in the {@code font-weight} descriptor (CSS Fonts 4 {@code font-weight: 100 900},\n2026-12-01), {@link #fontWeight} being the lower end; {@code null} for a single weight. A variable font with a\nwght axis gets a static instance at each step of the range; another font is the face of {@link #fontWeight}.",
+    "ja": "{@code font-weight}記述子の範囲の上端です(CSS Fonts 4の{@code font-weight: 100 900}、2026-12-01)。\n下端は{@link #fontWeight}です。単一の太さなら{@code null}です。wght軸を持つ可変フォントは、範囲の各段階で\n静的なインスタンスを得ます。それ以外のフォントは{@link #fontWeight}の書体です。"
   },
   "net.zamasoft.pdfg2d.gc.font.FontFace#loader": {
     "hash": "1778ed44d9d56728",
@@ -4190,14 +4300,24 @@
     "ja": "{@link #tags}に並行する値です(0は明示的に無効)。"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics": {
-    "hash": "a07c90a05ef21088",
-    "en": "Represents the metrics information for multiple fonts.\n\n@author MIYABE Tatsuhiko\n@since 1.0",
-    "ja": "複数のフォントのメトリクス情報を表します。\n\n@author MIYABE Tatsuhiko\n@since 1.0"
+    "hash": "f895d829f2744290",
+    "en": "Represents the metrics information for multiple fonts.\n<p>\nThe ascent and descent are those of the first available font ({@link #getPrimary}), as CSS takes them for the\ncontent area of an inline box (2026-12-03). They were the largest ascent and the largest descent over the whole\nlist, each normalized to the em of its own font: fonts that draw none of the text, at the end of a generic chain,\nmade every inline box taller than its font size (the Noto of Tibetan and Mongolian took a box of the Japanese Noto\nfrom 1.0 em to 1.3 em, the production chain to 1.18 em).\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0",
+    "ja": "複数のフォントのメトリクス情報を表します。\n<p>\nアセントとディセントは、CSSがインラインボックスの内容領域に取るのと同じく、最初に使えるフォント\n({@link #getPrimary})のものです(2026-12-03)。以前はリスト全体での最大のアセントと最大のディセントを、\nそれぞれのフォントのemで正規化して取っていました。総称ファミリーの連鎖の末尾にある、テキストを何も描かない\nフォントのせいで、すべてのインラインボックスがフォントサイズより高くなっていました(チベット文字と\nモンゴル文字のNotoが、日本語のNotoのボックスを1.0emから1.3emに、本番の連鎖では1.18emにしていました)。\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#FontListMetrics(FontMetrics[])": {
     "hash": "09b0e33bdc9d297d",
     "en": "Creates a new FontListMetrics.\n\n@param metrics the array of font metrics",
     "ja": "新しいFontListMetricsを作成します。\n\n@param metrics フォントメトリクスの配列"
+  },
+  "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getAscent()": {
+    "hash": "5e4c5d5d24e89775",
+    "en": "Returns the ascent of the first available font.\n\n@return the ascent",
+    "ja": "最初に使えるフォントのアセントを返します。\n\n@return アセント"
+  },
+  "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getDescent()": {
+    "hash": "e57ba6ce516dc970",
+    "en": "Returns the descent of the first available font.\n\n@return the descent",
+    "ja": "最初に使えるフォントのディセントを返します。\n\n@return ディセント"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getFontMetrics(int)": {
     "hash": "f5bc6e8a78a26b80",
@@ -4210,19 +4330,24 @@
     "ja": "フォントメトリクスの数を返します。\n\n@return フォントメトリクスの数"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getMaxAscent()": {
-    "hash": "2577bd2085392789",
-    "en": "Returns the maximum ascent among the fonts.\n\n@return the maximum ascent",
-    "ja": "フォントの中で最大のアセントを返します。\n\n@return 最大のアセント"
+    "hash": "761089173a4c7cf9",
+    "en": "Returns the maximum ascent among the fonts.\n\n@return the maximum ascent\n@deprecated kept for copper3.5, which builds against this source; use {@link #getAscent}.",
+    "ja": "フォントの中で最大のアセントを返します。\n\n@return 最大のアセント\n@deprecated このソースでビルドするcopper3.5のために残しています。{@link #getAscent}を使ってください。"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getMaxDescent()": {
-    "hash": "0cf2631ecee4f731",
-    "en": "Returns the maximum descent among the fonts.\n\n@return the maximum descent",
-    "ja": "フォントの中で最大のディセントを返します。\n\n@return 最大のディセント"
+    "hash": "14accdd6b576d484",
+    "en": "Returns the maximum descent among the fonts.\n\n@return the maximum descent\n@deprecated kept for copper3.5, which builds against this source; use {@link #getDescent}.",
+    "ja": "フォントの中で最大のディセントを返します。\n\n@return 最大のディセント\n@deprecated このソースでビルドするcopper3.5のために残しています。{@link #getDescent}を使ってください。"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getMaxXHeight()": {
     "hash": "c60af94cac152cf3",
     "en": "Returns the maximum x-height among the fonts.\n\n@return the maximum x-height",
     "ja": "フォントの中で最大のxハイトを返します。\n\n@return 最大のxハイト"
+  },
+  "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getPrimary()": {
+    "hash": "2f77cb9fcd2ce0dd",
+    "en": "Returns the first available font of the list (see {@link #primary}).\n\n@return the metrics of that font, or null for an empty list",
+    "ja": "リストの最初に使えるフォントを返します({@link #primary}を参照)。\n\n@return そのフォントのメトリクス。空のリストならnull"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getSpaceAdvance()": {
     "hash": "1d7b9579a89eb708",
@@ -4524,6 +4649,11 @@
     "en": "Normalizes the font name by converting to uppercase and removing hyphens and\nspaces.\n\n@param fontName the font name\n@return the normalized font name",
     "ja": "フォント名を大文字に変換し、ハイフンと空白を取り除いて正規化します。\n\n@param fontName フォント名\n@return 正規化したフォント名"
   },
+  "net.zamasoft.pdfg2d.gc.font.util.FontUtils#syntheticBoldWidth(net.zamasoft.pdfg2d.gc.font.FontStyle,FontSource,double)": {
+    "hash": "f37b25e912cebc9b",
+    "en": "The width of the stroke that makes a synthetic bold, which widens each glyph's outline by half of it on each side;\n0 when no bold is synthesized. The one rule for the PDF's text, outlines, AWT's glyphs, the paged SVG and the\nspacing that measures ink (2026-11-30, it was written out in each).\n\n<p>\nA bold is synthesized for a weight of 600 and more from a face lighter than 600, when synthesis is on, as CSS\nFonts 4 matches weights and Chrome draws: a weight of 500 without a face of its own takes the regular face as it\nis. It was synthesized from 500, a little thinner, which printed in bold the whole text of the pages that set 500\nfor a medium face they do not have (a pension authority's pages: Chrome regular).\n</p>\n\n@param style  the requested style (its weight and whether synthesis is on)\n@param source the face drawn\n@param size   the font size\n@return the stroke width, 0 for none",
+    "ja": "擬似ボールドを作る線の幅です。各グリフのアウトラインを両側にその半分ずつ太らせます。ボールドを合成しない\nときは0です。PDFのテキスト、アウトライン、AWTのグリフ、Paged SVG、インクを測る字間のための1つの規則です\n(2026-11-30。それまではそれぞれに書き出されていました)。\n\n<p>\nボールドは、合成が有効なとき、600より細い書体から600以上の太さに対して合成します。CSS Fonts 4の太さの\n照合とChromeの描画に合わせたものです: 自前の書体を持たない500の太さは、通常の書体をそのまま使います。\n以前は500から少し細く合成していたため、持っていない中太の書体に500を指定したページの本文全体が太字で\n印刷されていました(ある年金機関のページ。Chromeでは通常の太さ)。\n</p>\n\n@param style  要求されたスタイル(その太さと、合成が有効かどうか)\n@param source 描く書体\n@param size   フォントサイズ\n@return 線の幅。合成しなければ0"
+  },
   "net.zamasoft.pdfg2d.gc.image.GroupImageGC": {
     "hash": "d9ef98c3bea4b9c3",
     "en": "A graphics context for creating grouped images.\n\n@author MIYABE Tatsuhiko\n@since 1.0",
@@ -4564,6 +4694,11 @@
     "en": "Returns the image width.\n\n@return the width",
     "ja": "画像の幅を返します。\n\n@return 幅"
   },
+  "net.zamasoft.pdfg2d.gc.image.Image#viewport(double,double)": {
+    "hash": "1fbf080d87ca9bfa",
+    "en": "Returns this image laid out anew in a viewport of the given size, in this image's units, or null when it is only\nscaled to a size (2026-11-26). An SVG with a viewBox fits its viewBox into the viewport by its\npreserveAspectRatio, as browsers draw an SVG in a box of another ratio: a 32 x 32 icon in a 20 x 200 box stays\nround. A raster image is stretched.\n\n@param width  the viewport's width\n@param height the viewport's height\n@return the image of that size, or null",
+    "ja": "指定した大きさのビューポートに、この画像を組み直したものを返します。大きさはこの画像の単位で表します。\n大きさに合わせて拡大縮小するだけの場合はnullを返します(2026-11-26)。viewBoxを持つSVGは、ブラウザが\n比率の違う箱にSVGを描くのと同じく、preserveAspectRatioに従ってviewBoxをビューポートに収めます: 20 x 200の\n箱の中の32 x 32のアイコンは丸いままです。ラスター画像は引き伸ばします。\n\n@param width  ビューポートの幅\n@param height ビューポートの高さ\n@return その大きさの画像、またはnull"
+  },
   "net.zamasoft.pdfg2d.gc.image.Image.Intrinsic": {
     "hash": "042a4c0d995f04ae",
     "en": "Intrinsic dimension type (css-images-3 §sizing, 2026-08-27).\nRaster images always use SIZE. SVGs without width/height attributes have only\nthe viewBox aspect ratio (RATIO), or no dimension information (NONE) if viewBox is also absent.\nFor background-size:auto, background drawing uses this to choose the default sizing rule\n(SIZE=original size, RATIO=contain constraint, NONE=fill the positioning area).",
@@ -4603,6 +4738,11 @@
     "hash": "fce41696b5dc5cf1",
     "en": "Returns the affine transform.\n\n@return the affine transform",
     "ja": "アフィン変換を返します。\n\n@return アフィン変換"
+  },
+  "net.zamasoft.pdfg2d.gc.image.util.TransformedImage#viewport(double,double)": {
+    "hash": "ec8e57ea0d4cc514",
+    "en": "The wrapped image in the viewport under a scale (a transform of other kinds gives null).",
+    "ja": "拡大縮小の下で、包んだ画像をビューポートに置いたものです(他の種類の変換ではnull)。"
   },
   "net.zamasoft.pdfg2d.gc.imposition.PagePlacement": {
     "hash": "1e6360bf2ee79099",
@@ -5018,6 +5158,46 @@
     "hash": "216b4a8fe4ee5100",
     "en": "Returns the text as a string.",
     "ja": "テキストを文字列として返します。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining": {
+    "hash": "7b8b077389e19891",
+    "en": "The contextual forms of the Arabic script within a word (2026-11-30): each letter takes its initial, medial, final\nor isolated form from its joining type and its neighbours' (Unicode's ArabicShaping.txt, 16.0, the Arabic blocks),\nand the form's OpenType feature ({@code init}, {@code medi}, {@code fina}, {@code isol}) is turned on for that\nletter, so the font's single substitutions give the joined glyph and its required ligatures ({@code rlig}, as\nlam-alef), which fonts key on the joined forms, are found.\n\n<p>\nA letter takes the font's own form when the font substitutes it for the feature (a simple font such as BBC's), else the\npresentation form (U+FB50 to U+FEFF) when the font has it: Noto Sans Arabic, the default of the server, builds its forms\nfrom dotless skeletons, dots and contextual lookups that are not read here, and it has every presentation form of the\nbasic letters and of Persian and Urdu, lam-alef included. Letters with neither (some of Pashto's) stay as they are.\n</p>\n\n<p>\nNothing gave the forms before: Arabic, Persian, Urdu and Pashto came out letter by letter in every font read here,\nthe default ones included. Kept simple on purpose (the full shaping stays out, docs/TEXT_PIPELINE_REDESIGN.md): the\nforms are found within the characters given at once (a word; an element boundary inside a word ends the joining),\nmarks are transparent, and mark positioning, kashida and Mongolian and Adlam (whose joining is not this or whose\nletters are beyond the BMP) are left out. Syriac and N'Ko join the same way (2026-12-01): their letters came out\nisolated in Noto Sans Syriac and Noto Sans NKo; they have no presentation forms, so only the font's own forms\nserve.\n</p>",
+    "ja": "単語の中でのアラビア文字の文脈形です(2026-11-30): 各文字は、自分と隣の文字の結合型から、語頭形・語中形・\n語尾形・独立形のいずれかを取り(UnicodeのArabicShaping.txt、16.0、アラビア文字のブロック)、その形の\nOpenTypeのフィーチャー({@code init}、{@code medi}、{@code fina}、{@code isol})をその文字に対して有効に\nします。そのためフォントの単一置換が結合したグリフを与え、フォントが結合した形をもとに引く必須の合字\n({@code rlig}。lam-alefなど)が見つかります。\n\n<p>\n文字は、フォントがそのフィーチャーで置換するならフォント自身の形を取り(BBCのもののような単純なフォント)、\nそうでなければ、フォントが持っていれば表示形(U+FB50〜U+FEFF)を取ります: サーバーの既定のNoto Sans Arabicは、\n点の無い骨格、点、ここでは読まない文脈のルックアップから形を作り、基本の文字とペルシア語・ウルドゥー語の\n文字のすべての表示形(lam-alefを含む)を持っています。どちらも無い文字(パシュトー語の一部)はそのままです。\n</p>\n\n<p>\n以前は形を何も与えていなかったため、アラビア語、ペルシア語、ウルドゥー語、パシュトー語は、既定のものを含め\nここで読むどのフォントでも1文字ずつばらばらに出ていました。意図して単純にしています(完全なシェーピングは\n入れません。docs/TEXT_PIPELINE_REDESIGN.md): 形は一度に渡された文字(1つの単語。単語の中の要素の境界で\n結合は終わります)の中で決め、マークは透過として扱い、マークの位置決め、カシーダ、モンゴル文字とアドラム文字\n(結合の仕方がこれと違うか、文字がBMPの外にあるもの)は扱いません。シリア文字とンコ文字も同じように結合します\n(2026-12-01): それらの文字はNoto Sans SyriacとNoto Sans NKoで独立形のまま出ていました。表示形が無いので、\nフォント自身の形だけが使われます。\n</p>"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining#NONE": {
+    "hash": "f460eb09026959a0",
+    "en": "No form: not a letter of the Arabic blocks that joins, or a transparent mark.",
+    "ja": "形なし: 結合するアラビア文字のブロックの文字でないか、透過のマークです。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining#forms(char[],int,int,byte[])": {
+    "hash": "ff57bf024b7f370e",
+    "en": "Gives each character its form, within these characters only.\n\n@param out the forms, {@code len} of them from 0",
+    "ja": "これらの文字の中だけで、各文字に形を与えます。\n\n@param out 形。0から{@code len}個"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining#glyph(Font,int,byte,FontFeatureSet,FeatureCache)": {
+    "hash": "cafa99855021da90",
+    "en": "The glyph of a letter in a form: the font's own form when the font substitutes the letter for the form's feature,\nelse the presentation form when the font has it (drawn for the letter, which it stands for in the text), else the\nletter as it is. The missing-glyph font keeps the letter: it draws the code point's box, and a presentation form\nput the presentation form's box and code point in the PDF (2026-11-30, Uyghur without an Arabic font).\n\n@param base  the font style's features\n@param cache the feature sets of this text",
+    "ja": "ある形での文字のグリフです: フォントがその形のフィーチャーで文字を置換するならフォント自身の形、そうでなく\nフォントが表示形を持っていれば表示形(文字に代わって描き、テキストではその文字を表します)、どちらでもなければ\n文字そのものです。欠落グリフ用のフォントは文字を保ちます: そのフォントは符号位置の箱を描くので、表示形に\nするとPDFに表示形の箱と符号位置が入っていました(2026-11-30、アラビア文字のフォントの無いウイグル語)。\n\n@param base  フォントスタイルのフィーチャー\n@param cache このテキストのフィーチャーの集合"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining#hasJoining(char[],int,int)": {
+    "hash": "e8b025f09bc5677b",
+    "en": "@return whether any of the characters is a letter of the Arabic blocks (a cheap test before {@link #forms})",
+    "ja": "@return 文字のどれかがアラビア文字のブロックの文字かどうか({@link #forms}の前の安い検査)"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining#lamAlef(Font,int,byte,int,byte,FontFeatureSet)": {
+    "hash": "fedbfa431d524f2d",
+    "en": "The lam-alef ligature of a lam and the alef after it as the font's presentation form, for a font whose own lookups\ngave none (its forms are presentation forms, {@link #glyph}); -1 if they do not make one.\n\n@param lam     the character before\n@param lamForm its form\n@param alef    this character\n@param form    its form",
+    "ja": "lamとその後のalefからなるlam-alefの合字を、フォントの表示形として返します。フォント自身のルックアップでは\n得られなかったフォント(形が表示形であるもの、{@link #glyph})のためのものです。合字にならなければ-1です。\n\n@param lam     前の文字\n@param lamForm その形\n@param alef    この文字\n@param form    その形"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining.FeatureCache": {
+    "hash": "60d54060f8b994c3",
+    "en": "The feature sets with a form's feature on, for one base set at a time (the font style's).",
+    "ja": "ある形のフィーチャーを有効にしたフィーチャーの集合を、一度に1つの基本の集合(フォントスタイルのもの)について\n持ちます。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.ArabicJoining.FeatureCache#get(FontFeatureSet,byte)": {
+    "hash": "08be15d5d13d1891",
+    "en": "@return {@code base} with the form's feature on, {@code base} itself for {@link #NONE}",
+    "ja": "@return その形のフィーチャーを有効にした{@code base}。{@link #NONE}なら{@code base}そのもの"
   },
   "net.zamasoft.pdfg2d.gc.text.CharacterHandler": {
     "hash": "bfb584553ea658f4",
@@ -5444,6 +5624,46 @@
     "en": "Sets the font weight.\n\n@param weight the new weight; no-op if equal to the current value",
     "ja": "フォントの太さを設定します。\n\n@param weight 新しい太さ。現在の値と等しい場合は何もしない"
   },
+  "net.zamasoft.pdfg2d.gc.text.TextRole": {
+    "hash": "c1413a0e17195530",
+    "en": "What the text drawn in a {@link GC#beginTextRole(TextRole)} scope is to a reader, beyond its characters: whether\na reading aid reads it, skips it, or reads it in place of other text.\n\n<p>\nText outside every scope is body text. Scopes nest; the innermost role that names a kind of text wins, so the base\nof a ruby inside a footnote is footnote text and its annotation is ruby. {@link #RUBY} and {@link #RUBY_BASE} name\nno kind of their own: they only tie a ruby's annotations to its base.\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.3",
+    "ja": "{@link GC#beginTextRole(TextRole)}のスコープの中で描いたテキストが、文字のほかに読み手にとって何であるか:\n支援技術がそれを読むか、飛ばすか、別のテキストの代わりに読むかです。\n\n<p>\nどのスコープにも入らないテキストは本文です。スコープは入れ子にでき、テキストの種類を示す役割のうち最も内側の\nものが勝ちます。そのため脚注の中のルビの親文字は脚注のテキストで、ルビ文字はルビです。{@link #RUBY}と\n{@link #RUBY_BASE}は独自の種類を示しません: ルビのルビ文字をその親文字に結び付けるだけです。\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.3"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#EMPHASIS": {
+    "hash": "48daab489463733d",
+    "en": "An emphasis mark over a character. It is decoration and is not read.",
+    "ja": "文字に付ける圏点です。飾りであり、読みません。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#FOOTNOTE": {
+    "hash": "65e36bfa0bb8bc6d",
+    "en": "The body of a footnote in the page's footnote area.",
+    "ja": "ページの脚注領域にある脚注の本文です。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#MARGIN": {
+    "hash": "85dc9dec98e1886f",
+    "en": "Content of a page margin box, such as a running head or a page number.",
+    "ja": "柱やページ番号のような、ページのマージンボックスの内容です。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#RUBY": {
+    "hash": "f39fbf52f005544a",
+    "en": "One ruby unit: its base ({@link #RUBY_BASE}) and its annotations ({@link #RUBY_TEXT}), drawn in any order. A\nback-end ties the annotations to the base when the unit closes.",
+    "ja": "ルビの1単位です: 親文字({@link #RUBY_BASE})とルビ文字({@link #RUBY_TEXT})からなり、どの順で描いても\nかまいません。バックエンドは単位を閉じるときにルビ文字を親文字に結び付けます。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#RUBY_BASE": {
+    "hash": "31e43fcbc7fc7092",
+    "en": "The base text of the enclosing {@link #RUBY} unit. It keeps the kind of the text around the unit.",
+    "ja": "囲む{@link #RUBY}の単位の親文字です。単位の周りのテキストの種類を保ちます。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#RUBY_TEXT": {
+    "hash": "63cfd6a874aa0a9a",
+    "en": "An annotation of the enclosing {@link #RUBY} unit, read in place of its base.",
+    "ja": "囲む{@link #RUBY}の単位のルビ文字です。親文字の代わりに読みます。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.TextRole#isKind()": {
+    "hash": "a082fd1337bcdfbd",
+    "en": "Returns whether this role names a kind of text of its own. {@link #RUBY} and {@link #RUBY_BASE} do not: text in\nthem keeps the kind of the scope around them.\n\n@return whether this role names a kind of text",
+    "ja": "この役割が独自のテキストの種類を示すかどうかを返します。{@link #RUBY}と{@link #RUBY_BASE}は示しません:\nその中のテキストは、周りのスコープの種類を保ちます。\n\n@return この役割がテキストの種類を示すかどうか"
+  },
   "net.zamasoft.pdfg2d.gc.text.TextShaper": {
     "hash": "33fd262db04ce6bc",
     "en": "Processes a string to convert it to glyphs.\n\n@author MIYABE Tatsuhiko\n@since 1.0",
@@ -5810,9 +6030,9 @@
     "ja": "ソフトハイフンを作成します。\n\n@param charOffset ソース文字列内での、この要素の文字オフセット\n@param text       ここで行が分割されたときに描くハイフンのグリフ"
   },
   "net.zamasoft.pdfg2d.gc.text.layout.control.SoftHyphen#getString()": {
-    "hash": "54d40eb8ffea4eb2",
-    "en": "A soft hyphen is a conditional break <em>inside</em> a word, so the unit it\nends must include the hyphen itself. {@link Control} answers\n{@link TextControl#BREAK}, which ends the unit <em>before</em> the control.\nReplaying a stream that already carries soft hyphens - which is what a page\nbreak does with the line it drops - then offers a break just in front of the\nhyphen, and taking it splits the word with no hyphen at all (8 words in a\n226-page book, 2026-08-31).",
-    "ja": "ソフトハイフンは単語の<em>内部</em>での条件付きの分割なので、それが終わらせる単位はハイフン自体を含まなければなりません。{@link Control}は{@link TextControl#BREAK}を返しますが、これは単位を制御の<em>前</em>で終わらせます。そのため、すでにソフトハイフンを含むストリームを再生すると(ページ分割が、落とした行に対して行うのがこれです)、ハイフンの直前に分割可能位置ができ、そこで分割すると単語がハイフンなしで分かれてしまいます(226ページの本で8語、2026-08-31)。"
+    "hash": "ece74115c069072b",
+    "en": "A soft hyphen is a conditional break <em>inside</em> a word, so the unit it\nends must include the hyphen itself. {@link Control} answers\n{@link net.zamasoft.pdfg2d.gc.text.TextControl#BREAK}, which ends the unit <em>before</em> the control.\nReplaying a stream that already carries soft hyphens - which is what a page\nbreak does with the line it drops - then offers a break just in front of the\nhyphen, and taking it splits the word with no hyphen at all (8 words in a\n226-page book, 2026-08-31).",
+    "ja": "ソフトハイフンは単語の<em>内部</em>での条件付きの分割なので、それが終わらせる単位はハイフン自体を含まなければなりません。{@link Control}は{@link net.zamasoft.pdfg2d.gc.text.TextControl#BREAK}を返しますが、これは単位を制御の<em>前</em>で終わらせます。そのため、すでにソフトハイフンを含むストリームを再生すると(ページ分割が、落とした行に対して行うのがこれです)、ハイフンの直前に分割可能位置ができ、そこで分割すると単語がハイフンなしで分かれてしまいます(226ページの本で8語、2026-08-31)。"
   },
   "net.zamasoft.pdfg2d.gc.text.layout.control.SoftHyphen#getText()": {
     "hash": "5b40e7b6cfa962ce",
@@ -6789,6 +7009,11 @@
     "en": "Creates a luminosity soft mask from an existing (grayscale) shading\npattern: a Form XObject filling the page with the pattern, wrapped in\nan ExtGState whose {@code /SMask} references it. Used to reproduce\ngradients with per-stop alpha.\n\n@param shadingPatternName the resource name of the grayscale shading\n                          pattern encoding the alpha ramp\n@param width              the mask extent (page width)\n@param height             the mask extent (page height)\n@return the resource name of the created ExtGState\n@throws IOException                   if an I/O error occurs\n@throws UnsupportedOperationException if the implementation does not\n                                      support soft masks",
     "ja": "既存の(グレースケールの)シェーディングパターンから輝度ソフトマスクを作成します。これは、ページをそのパターンで塗るフォームXObjectを、それを{@code /SMask}で参照するExtGStateで包んだものです。停止点ごとにアルファを持つグラデーションの再現に使います。\n\n@param shadingPatternName アルファの変化を表すグレースケールのシェーディング\n                          パターンのリソース名\n@param width              マスクの範囲(ページの幅)\n@param height             マスクの範囲(ページの高さ)\n@return 作成したExtGStateのリソース名\n@throws IOException                   入出力エラーが発生した場合\n@throws UnsupportedOperationException 実装がソフトマスクに対応していない\n                                      場合"
   },
+  "net.zamasoft.pdfg2d.pdf.PDFWriter#createLuminositySoftMask(String,double,double,java.awt.geom.AffineTransform)": {
+    "hash": "222057e916404768",
+    "en": "Creates a luminosity soft mask as {@link #createLuminositySoftMask(String, double, double)} does, for an ExtGState\nset while the current transformation matrix is {@code ctm} (2026-12-01). The mask's group is painted in the\ncoordinate space in effect when the ExtGState is set: the shading pattern must be made for that space (its matrix\nleaving the CTM out), and the group's bounding box covers the page there (the page through the inverse of the\nCTM). The group has no matrix of its own: PDFBox does not apply one to a soft mask. Without it the alpha of a\ngradient moved with every {@code cm} before it (the page margins): a radial gradient's transparent part left its\ncircle.\n\n@param ctm the current transformation matrix in PDF space when the ExtGState is set, null for the identity",
+    "ja": "{@link #createLuminositySoftMask(String, double, double)}と同じく輝度のソフトマスクを作ります。ただし、\n現在の変換行列が{@code ctm}である間に設定するExtGStateのためのものです(2026-12-01)。マスクのグループは、\nExtGStateを設定したときに有効な座標空間で塗られます: シェーディングのパターンはその空間に合わせて作り\n(その行列にCTMを含めない)、グループのバウンディングボックスはそこでページを覆います(CTMの逆変換を通した\nページ)。グループは自身の行列を持ちません: PDFBoxはソフトマスクに行列を適用しません。これが無いと、\nグラデーションのアルファが、その前のすべての{@code cm}(ページの余白)とともに動いていました: 放射状\nグラデーションの透明な部分が、その円から外れていました。\n\n@param ctm ExtGStateを設定するときの、PDFの空間での現在の変換行列。単位行列ならnull"
+  },
   "net.zamasoft.pdfg2d.pdf.PDFWriter#createOptionalContentGroup(String,boolean,boolean,boolean,boolean)": {
     "hash": "f67c4b5f1bcaf8d4",
     "en": "Creates a named optional content group (layer). Requires PDF 1.5+.\n\n@param name        the layer name shown in viewers\n@param viewable    whether the layer is shown on screen\n                   ({@code /Usage /View})\n@param printable   whether the layer is printed ({@code /Usage /Print})\n@param initiallyOn whether the layer starts enabled in the default\n                   configuration\n@param locked      whether viewers must not let the user toggle it\n@return the layer handle\n@throws IOException if an I/O error occurs",
@@ -7015,14 +7240,29 @@
     "ja": "sRGBの色を出力インテントのCMYK ICCプロファイルへ変換します。\n<p>\nJDKの公開APIではrendering intentを選択できず、\n{@link ICC_ColorSpace#fromRGB(float[])} はperceptual固定です。\nこのクラスは{@code PDFWriterImpl}ごとに1個所有されるため、キャッシュは同期せず、\nインスタンス自体もスレッドセーフではありません。\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.3"
   },
   "net.zamasoft.pdfg2d.pdf.color.ColorConverter#ColorConverter(byte[])": {
-    "hash": "aed4d8481b626538",
-    "en": "Creates a converter using a CMYK ICC profile. Treats input values as components\nof the JDK-defined {@link ColorSpace#CS_sRGB}.\n\n@param cmykProfile bytes of the CMYK ICC profile\n@throws NullPointerException     if the profile is {@code null}\n@throws IllegalArgumentException if not an ICC profile or not CMYK",
-    "ja": "CMYK ICCプロファイルを使う変換器を作成します。入力値はJDKが定める\n{@link ColorSpace#CS_sRGB}の成分として扱われます。\n\n@param cmykProfile CMYK ICCプロファイルのバイト列\n@throws NullPointerException     プロファイルが{@code null}の場合\n@throws IllegalArgumentException ICCプロファイルでない、またはCMYKでない場合"
+    "hash": "57b3fde08d6e0982",
+    "en": "Creates a converter using a CMYK ICC profile and the default rules (exact grays only, no ink limit).\nTreats input values as components of the JDK-defined {@link ColorSpace#CS_sRGB}.\n\n@param cmykProfile bytes of the CMYK ICC profile\n@throws NullPointerException     if the profile is {@code null}\n@throws IllegalArgumentException if not an ICC profile or not CMYK",
+    "ja": "CMYK ICCプロファイルと既定の規則(厳密なグレーだけ、インキの上限なし)を使う変換器を作成します。入力値はJDKが定める\n{@link ColorSpace#CS_sRGB}の成分として扱われます。\n\n@param cmykProfile CMYK ICCプロファイルのバイト列\n@throws NullPointerException     プロファイルが{@code null}の場合\n@throws IllegalArgumentException ICCプロファイルでない、またはCMYKでない場合"
+  },
+  "net.zamasoft.pdfg2d.pdf.color.ColorConverter#ColorConverter(byte[],CMYKConversion)": {
+    "hash": "d53d93f26f1ff36b",
+    "en": "Creates a converter using a CMYK ICC profile and conversion rules.\nTreats input values as components of the JDK-defined {@link ColorSpace#CS_sRGB}.\n\n@param cmykProfile bytes of the CMYK ICC profile\n@param rules       achromatic tolerance and total ink limit\n@throws NullPointerException     if the profile or the rules are {@code null}\n@throws IllegalArgumentException if not an ICC profile or not CMYK\n@since 1.3",
+    "ja": "CMYK ICCプロファイルと変換の規則を使う変換器を作成します。\n入力値はJDKが定める{@link ColorSpace#CS_sRGB}の成分として扱われます。\n\n@param cmykProfile CMYK ICCプロファイルのバイト列\n@param rules       無彩色の許容差とインキの総量の上限\n@throws NullPointerException     プロファイルまたは規則が{@code null}の場合\n@throws IllegalArgumentException ICCプロファイルでない、またはCMYKでない場合\n@since 1.3"
+  },
+  "net.zamasoft.pdfg2d.pdf.color.ColorConverter#isNeutral(float,float,float)": {
+    "hash": "90ef98f6d06e278b",
+    "en": "Returns whether a color counts as achromatic: exactly gray, or with components no further apart than the\ntolerance of the rules.\n\n@since 1.3",
+    "ja": "色が無彩色とみなされるかどうかを返します: 厳密にグレーであるか、成分どうしの差が規則の許容差を超えない\n場合です。\n\n@since 1.3"
+  },
+  "net.zamasoft.pdfg2d.pdf.color.ColorConverter#neutralK(float,float,float)": {
+    "hash": "6d1ff313b348ad41",
+    "en": "Returns the K of an achromatic color: {@code 1 - red} for an exact gray (unchanged before 2026-10-20),\notherwise one minus the luminance gray mode uses ({@link ColorUtils#toGray(float, float, float)}).\n\n@since 1.3",
+    "ja": "無彩色のKを返します: 厳密なグレーなら{@code 1 - red}(2026-10-20より前と同じ)、そうでなければ1から\nグレーモードが使う輝度({@link ColorUtils#toGray(float, float, float)})を引いた値です。\n\n@since 1.3"
   },
   "net.zamasoft.pdfg2d.pdf.color.ColorConverter#toCMYK(float,float,float)": {
-    "hash": "753d7561f4a3165c",
-    "en": "Converts sRGB to CMYK. For exactly achromatic colors ({@code r == g == b}),\nreturns K-only output so black text and similar content do not become rich black.\n\n@return a new four-component array owned exclusively by the caller",
-    "ja": "sRGBをCMYKへ変換します。厳密に無彩色({@code r == g == b})なら、\n墨文字などがリッチブラックにならないようK単色を返します。\n\n@return 呼び出し側専用の新しい4成分配列"
+    "hash": "9b50230e6ed8add0",
+    "en": "Converts sRGB to CMYK. For achromatic colors ({@link #isNeutral}), returns K-only output so black text and\nsimilar content do not become rich black.\n\n@return a new four-component array owned exclusively by the caller",
+    "ja": "sRGBをCMYKへ変換します。無彩色({@link #isNeutral})なら、\n墨文字などがリッチブラックにならないようK単色を返します。\n\n@return 呼び出し側専用の新しい4成分配列"
   },
   "net.zamasoft.pdfg2d.pdf.color.ColorConverter#toCMYKImage(BufferedImage)": {
     "hash": "ba856d240d01ca03",
@@ -7324,6 +7564,11 @@
     "en": "Appends the candidates of one family of the style's list to {@code fontList}, in this manager's order\n(2026-10-08). {@code FontManagerImpl} takes the families in order and, within each, the document's own faces\nbefore the installed fonts.\n\n@param fontStyle the font style (its family list is not used)\n@param family    the family\n@param fontList  the list to append to",
     "ja": "スタイルのリストの1つのファミリの候補を、このマネージャの順で{@code fontList}に追加します\n(2026-10-08)。{@code FontManagerImpl}はファミリを順に取り、各ファミリの中では文書自身のフェースを\nインストール済みのフォントより先にします。\n\n@param fontStyle フォントスタイル(ファミリのリストは使いません)\n@param family    ファミリ\n@param fontList  追加先のリスト"
   },
+  "net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager#lookupHorizontalForUpright(FontStyle,FontFamily,List)": {
+    "hash": "3f1bb2765bb9f973",
+    "en": "Appends the horizontal sources of one family that upright vertical text did not take ({@link #lookupFamily}\ntakes only vertical ones for it), not already in {@code fontList} (2026-11-26). They go after every family's\nvertical sources, for the characters none of those has: their CJK stands upright and their Latin turns, as in\nmixed text, where every such character was a missing glyph. Installed fonts read through Java\n({@code <all-system-fonts>}, embedded or cid-identity) have no vertical source, so Yu Mincho or Meiryo under\n{@code output.pdf.fonts.policy=embedded} lost all text of {@code text-orientation: upright}.\n\n@param fontStyle the font style (its family list is not used)\n@param family    the family\n@param fontList  the list to append to",
+    "ja": "正立の縦書きのテキストが取らなかった、1つのファミリーの横書き用のソースを追加します({@link #lookupFamily}は\n正立の縦書きには縦書き用のソースだけを取ります)。{@code fontList}にすでにあるものは除きます(2026-11-26)。\nこれらはすべてのファミリーの縦書き用のソースの後に置かれ、そのどれも持たない文字のためのものです: mixedの\nテキストと同じく、そのCJKは正立し、ラテン文字は横倒しになります。以前はそうした文字がすべて欠落グリフに\nなっていました。Javaを通して読むインストール済みのフォント({@code <all-system-fonts>}、埋め込みまたは\ncid-identity)は縦書き用のソースを持たないので、{@code output.pdf.fonts.policy=embedded}での游明朝やメイリオは、\n{@code text-orientation: upright}のテキストをすべて失っていました。\n\n@param fontStyle フォントスタイル(そのファミリーのリストは使いません)\n@param family    ファミリー\n@param fontList  追加先のリスト"
+  },
   "net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager#outsidePolicy": {
     "hash": "1e5d1c4af7a1d34e",
     "en": "Whether the embedded forms of fonts the font policy does not select stay candidates, ranked after those it does\n(2026-10-08). Set for the fonts a document loads itself ({@code @font-face}): the author asked for them by name,\nand under the default policy (core and CID-keyed fonts only) they were dropped without a word.",
@@ -7333,6 +7578,11 @@
     "hash": "00cb5801f2bcb888",
     "en": "Selects language-specific generic family chains in order: exact match, language + script, language only.\nFor equal priority, retains the earlier configuration in document order.",
     "ja": "言語別の汎用ファミリ連鎖を、完全一致、言語+スクリプト、言語のみの順で選ぶ。\n同じ優先度では文書順で先の設定を保持する。"
+  },
+  "net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager#uprightVertical(FontStyle)": {
+    "hash": "106c73928ab7c7b7",
+    "en": "Whether the style is upright vertical text, which takes vertical sources first (see lookupHorizontalForUpright).",
+    "ja": "スタイルが正立の縦書きのテキストかどうかです。正立の縦書きは縦書き用のソースを先に取ります\n(lookupHorizontalForUprightを参照)。"
   },
   "net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager.SelectionKey": {
     "hash": "228a99b658d3802a",
@@ -7410,9 +7660,9 @@
     "ja": "欠落・不明な文字に使うCIDを返します。\n\n@return 欠落した文字のグリフのCID"
   },
   "net.zamasoft.pdfg2d.pdf.font.cid.CIDTable#toCID": {
-    "hash": "715a3bc580af3aa8",
-    "en": "CID table cache. Changed WeakReference to SoftReference because every GC cleared the cache\nand repeated expensive CID table parsing (2026-08-01).\nRetains entries until heap pressure and collects them before OutOfMemoryError.",
-    "ja": "CID表のキャッシュです。WeakReferenceだとGCのたびに消えて重い\nCID表パースが繰り返されるため、SoftReference(ヒープ圧まで温存、\nOutOfMemoryErrorより先に回収)へ変更(2026-08-01)。"
+    "hash": "afd45f2a14348b2c",
+    "en": "CID table cache. Changed WeakReference to SoftReference because every GC cleared the cache\nand repeated expensive CID table parsing (2026-08-01).\nRetains entries until heap pressure and collects them before OutOfMemoryError.\nRead for every character by every conversion, so reading takes no lock (2026-10-31).",
+    "ja": "CID表のキャッシュです。WeakReferenceだとGCのたびに消えて重い\nCID表パースが繰り返されるため、SoftReference(ヒープ圧まで温存、\nOutOfMemoryErrorより先に回収)へ変更(2026-08-01)。\n変換のたびに文字ごとに読むので、読み出しはロックを取りません(2026-10-31)。"
   },
   "net.zamasoft.pdfg2d.pdf.font.cid.CIDTable#toCID(int)": {
     "hash": "c8c2d3b3d56828fa",
@@ -8249,6 +8499,11 @@
     "en": "Fill overprint mode.",
     "ja": "塗りのオーバープリントモードです。"
   },
+  "net.zamasoft.pdfg2d.pdf.gc.PDFGC#getRasterResolution()": {
+    "hash": "c77da79b96fb2b09",
+    "en": "The filter resolution of the PDF ({@code output.pdf.filter-resolution}, 300 dpi by default; 2026-11-26).",
+    "ja": "PDFのフィルタの解像度です({@code output.pdf.filter-resolution}。既定は300dpi。2026-11-26)。"
+  },
   "net.zamasoft.pdfg2d.pdf.gc.PDFGC#plot(PathIterator)": {
     "hash": "01208e05d9287bbf",
     "en": "Plots a path in the PDF.\n\n@param i The path iterator.\n@return true if the path is closed.\n@throws IOException if an I/O error occurs.",
@@ -8739,6 +8994,21 @@
     "en": "State begun in {@link #nextPage()} and closed in {@link #closePage()}.",
     "ja": "{@link #nextPage()}で開始し、{@link #closePage()}で閉じる状態です。"
   },
+  "net.zamasoft.pdfg2d.pdf.params.CMYKConversion": {
+    "hash": "a87222f4757eec75",
+    "en": "Rules applied when RGB colors and images are converted to the output intent's CMYK (2026-10-20, a publishing\nrequest: dark text set in a slightly tinted black became four-color black, and the total ink was not bounded).\n\n@param neutralTolerance how far apart (0-255, in 8-bit sRGB steps) the components of a solid color or of every\n                        gradient stop may be for the color to count as achromatic and be written with K only;\n                        {@code 0} keeps only exact grays ({@code R = G = B}). Images are not affected\n@param inkLimit         upper bound of the total area coverage C+M+Y+K in percent (for example 300), applied to\n                        converted colors and image pixels; {@code 0} for none. Colors already given in CMYK are\n                        not changed\n@author MIYABE Tatsuhiko\n@since 1.3",
+    "ja": "RGBの色と画像を出力インテントのCMYKへ変換するときに適用する規則です(2026-10-20、出版での要望: わずかに\n色の付いた黒で組んだ濃い文字が4色の黒になり、インキの総量に上限が無かった)。\n\n@param neutralTolerance ベタの色、またはグラデーションのすべての色標の成分が、無彩色とみなされてKだけで\n                        書かれるために、互いにどこまで離れてよいか(0-255、8ビットのsRGBの段階)。\n                        {@code 0}は厳密なグレー({@code R = G = B})だけ。画像には影響しません\n@param inkLimit         変換した色と画像のピクセルに適用する、総網点面積率C+M+Y+Kの上限(パーセント、\n                        例えば300)。{@code 0}は上限なし。もとからCMYKで与えた色は変えません\n@author MIYABE Tatsuhiko\n@since 1.3"
+  },
+  "net.zamasoft.pdfg2d.pdf.params.CMYKConversion#CMYKConversion(int,int)": {
+    "hash": "15b5406ceb5cbe09",
+    "en": "Creates the rules.\n\n@throws IllegalArgumentException if {@code neutralTolerance} is outside 0-255, or {@code inkLimit} is neither\n                                 0 nor within 100-400",
+    "ja": "規則を作成します。\n\n@throws IllegalArgumentException {@code neutralTolerance}が0-255の外にある場合、または{@code inkLimit}が\n                                 0でも100-400の範囲でもない場合"
+  },
+  "net.zamasoft.pdfg2d.pdf.params.CMYKConversion#DEFAULT": {
+    "hash": "6597b32a8e9dcdb0",
+    "en": "Exact grays only and no ink limit (the behavior before 2026-10-20).",
+    "ja": "厳密なグレーだけで、インキの上限なし(2026-10-20より前の動作)。"
+  },
   "net.zamasoft.pdfg2d.pdf.params.EncryptionParams": {
     "hash": "0f9d24415c3705d1",
     "en": "Abstract base class for PDF encryption configuration.\n<p>\nConcrete subclasses ({@link V1EncryptionParams}, {@link V2EncryptionParams},\n{@link V4EncryptionParams}) correspond to the encryption revision numbers\ndefined in the PDF specification (section 7.6.3).\n</p>\n<p>\nBoth the user password and the owner password default to an empty string if\nnot set.\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0",
@@ -8845,9 +9115,9 @@
     "ja": "出力(クラス{@code prtr})のプロファイルではありません。"
   },
   "net.zamasoft.pdfg2d.pdf.params.PDFParams": {
-    "hash": "18a98e4766defc1e",
-    "en": "Parameters for generating PDF documents.\n\n@param fontSourceManager        Manager for font sources\n@param version                  PDF version to generate\n@param compression              Compression mode for content streams\n@param jpegImage                Handling mode for JPEG images\n@param imageCompression         Compression algorithm for images\n@param imageCompressionLossless Threshold size for lossless image compression\n@param platformEncoding         Encoding for text strings\n@param bookmarks                Whether to generate bookmarks\n@param encryption               Encryption settings\n@param colorMode                Color mode (e.g., RGB, CMYK, Gray)\n@param maxImageWidth            Maximum width for images (0 for no limit)\n@param maxImageHeight           Maximum height for images (0 for no limit)\n@param precision                Decimal precision for coordinates\n@param fileId                   File ID (16 bytes)\n@param metaInfo                 Metadata information\n@param viewerPreferences        Viewer preferences\n@param openAction               Action to perform when document opens\n@param linearized               Whether to produce a linearized (Fast Web View) file\n@param outputIntent             Output intent (characterized printing condition), or {@code null} for defaults\n@param tagged                   Tagged PDF configuration, or {@code null} for untagged output\n@param deflateLevel             Deflate compression level (-1 = zlib default, 0-9), trading\n                                output size against generation speed\n@param objectStreams            Whether to pack small dictionary objects into object streams\n                                and emit a cross-reference stream (PDF 1.5+)\n@param rgbProfile               ICC profile for RGB content; when set, RGB colors are emitted\n                                in an ICCBased color space instead of DeviceRGB\n@param renderingIntent          Default color rendering intent, or {@code null} to omit\n@param blurRasterDpi            Raster resolution for generated Gaussian-blur layers\n@param filterRasterDpi          Raster resolution for generated element-filter layers\n@param actualTextReplacement    Whether line-level {@code /ActualText} replacement is enabled;\n                                defaults to {@code false}\n@param imagePixelLimit          Maximum width x height of an image read from a stream, checked\n                                on the image header before decoding; negative for no limit",
-    "ja": "PDF文書を生成するためのパラメータです。\n\n@param fontSourceManager        フォントソースのマネージャ\n@param version                  生成するPDFのバージョン\n@param compression              コンテンツストリームの圧縮モード\n@param jpegImage                JPEG画像の扱い方\n@param imageCompression         画像の圧縮アルゴリズム\n@param imageCompressionLossless 画像の可逆圧縮のしきい値となる大きさ\n@param platformEncoding         テキスト文字列のエンコーディング\n@param bookmarks                しおりを生成するかどうか\n@param encryption               暗号化の設定\n@param colorMode                カラーモード(RGB、CMYK、グレーなど)\n@param maxImageWidth            画像の最大幅(0は無制限)\n@param maxImageHeight           画像の最大高さ(0は無制限)\n@param precision                座標の小数の精度\n@param fileId                   ファイルID(16バイト)\n@param metaInfo                 メタデータの情報\n@param viewerPreferences        ビューアの設定\n@param openAction               文書を開いたときに実行するアクション\n@param linearized               リニアライズした(Web表示用に最適化した)ファイルを生成するかどうか\n@param outputIntent             出力インテント(特性データのある印刷条件)、既定にする場合は{@code null}\n@param tagged                   タグ付きPDFの設定、タグなしで出力する場合は{@code null}\n@param deflateLevel             Deflateの圧縮レベル(-1はzlibの既定、0-9)。出力の大きさと\n                                生成の速さを引き換えにします\n@param objectStreams            小さな辞書オブジェクトをオブジェクトストリームに詰め、\n                                相互参照ストリームを出力するかどうか(PDF 1.5以降)\n@param rgbProfile               RGBの内容のICCプロファイル。設定すると、RGBの色を\n                                DeviceRGBではなくICCBasedの色空間で出力します\n@param renderingIntent          既定のレンダリングインテント、省略する場合は{@code null}\n@param blurRasterDpi            生成するガウスぼかしのレイヤーのラスターの解像度\n@param filterRasterDpi          生成する要素のフィルタのレイヤーのラスターの解像度\n@param actualTextReplacement    行単位の{@code /ActualText}による置き換えを有効にするかどうか。\n                                既定は{@code false}\n@param imagePixelLimit          ストリームから読み込む画像の幅×高さの上限。デコードの前に\n                                画像のヘッダで確かめます。負の値は無制限"
+    "hash": "18d7ff8379e3b2bf",
+    "en": "Parameters for generating PDF documents.\n\n@param fontSourceManager        Manager for font sources\n@param version                  PDF version to generate\n@param compression              Compression mode for content streams\n@param jpegImage                Handling mode for JPEG images\n@param imageCompression         Compression algorithm for images\n@param imageCompressionLossless Threshold size for lossless image compression\n@param platformEncoding         Encoding for text strings\n@param bookmarks                Whether to generate bookmarks\n@param encryption               Encryption settings\n@param colorMode                Color mode (e.g., RGB, CMYK, Gray)\n@param maxImageWidth            Maximum width for images (0 for no limit)\n@param maxImageHeight           Maximum height for images (0 for no limit)\n@param precision                Decimal precision for coordinates\n@param fileId                   File ID (16 bytes)\n@param metaInfo                 Metadata information\n@param viewerPreferences        Viewer preferences\n@param openAction               Action to perform when document opens\n@param linearized               Whether to produce a linearized (Fast Web View) file\n@param outputIntent             Output intent (characterized printing condition), or {@code null} for defaults\n@param tagged                   Tagged PDF configuration, or {@code null} for untagged output\n@param deflateLevel             Deflate compression level (-1 = zlib default, 0-9), trading\n                                output size against generation speed\n@param objectStreams            Whether to pack small dictionary objects into object streams\n                                and emit a cross-reference stream (PDF 1.5+)\n@param rgbProfile               ICC profile for RGB content; when set, RGB colors are emitted\n                                in an ICCBased color space instead of DeviceRGB\n@param renderingIntent          Default color rendering intent, or {@code null} to omit\n@param blurRasterDpi            Raster resolution for generated Gaussian-blur layers\n@param filterRasterDpi          Raster resolution for generated element-filter layers\n@param actualTextReplacement    Whether line-level {@code /ActualText} replacement is enabled;\n                                defaults to {@code false}\n@param imagePixelLimit          Maximum width x height of an image read from a stream, checked\n                                on the image header before decoding; negative for no limit\n@param cmykConversion           Rules for converting RGB to the output intent's CMYK (achromatic\n                                tolerance, total ink limit)",
+    "ja": "PDF文書を生成するためのパラメータです。\n\n@param fontSourceManager        フォントソースのマネージャ\n@param version                  生成するPDFのバージョン\n@param compression              コンテンツストリームの圧縮モード\n@param jpegImage                JPEG画像の扱い方\n@param imageCompression         画像の圧縮アルゴリズム\n@param imageCompressionLossless 画像の可逆圧縮のしきい値となる大きさ\n@param platformEncoding         テキスト文字列のエンコーディング\n@param bookmarks                しおりを生成するかどうか\n@param encryption               暗号化の設定\n@param colorMode                カラーモード(RGB、CMYK、グレーなど)\n@param maxImageWidth            画像の最大幅(0は無制限)\n@param maxImageHeight           画像の最大高さ(0は無制限)\n@param precision                座標の小数の精度\n@param fileId                   ファイルID(16バイト)\n@param metaInfo                 メタデータの情報\n@param viewerPreferences        ビューアの設定\n@param openAction               文書を開いたときに実行するアクション\n@param linearized               リニアライズした(Web表示用に最適化した)ファイルを生成するかどうか\n@param outputIntent             出力インテント(特性データのある印刷条件)、既定にする場合は{@code null}\n@param tagged                   タグ付きPDFの設定、タグなしで出力する場合は{@code null}\n@param deflateLevel             Deflateの圧縮レベル(-1はzlibの既定、0-9)。出力の大きさと\n                                生成の速さを引き換えにします\n@param objectStreams            小さな辞書オブジェクトをオブジェクトストリームに詰め、\n                                相互参照ストリームを出力するかどうか(PDF 1.5以降)\n@param rgbProfile               RGBの内容のICCプロファイル。設定すると、RGBの色を\n                                DeviceRGBではなくICCBasedの色空間で出力します\n@param renderingIntent          既定のレンダリングインテント、省略する場合は{@code null}\n@param blurRasterDpi            生成するガウスぼかしのレイヤーのラスターの解像度\n@param filterRasterDpi          生成する要素のフィルタのレイヤーのラスターの解像度\n@param actualTextReplacement    行単位の{@code /ActualText}による置き換えを有効にするかどうか。\n                                既定は{@code false}\n@param imagePixelLimit          ストリームから読み込む画像の幅×高さの上限。デコードの前に\n                                画像のヘッダで確かめます。負の値は無制限\n@param cmykConversion           RGBを出力インテントのCMYKへ変換する規則(無彩色の\n                                許容差、インキの総量の上限)"
   },
   "net.zamasoft.pdfg2d.pdf.params.PDFParams#createDefault()": {
     "hash": "24035efd669a68b4",
@@ -8873,6 +9143,11 @@
     "hash": "e68df10ca095f16b",
     "en": "Returns a new instance with the specified bookmarks setting.\n\n@param bookmarks true to generate bookmarks, false otherwise\n@return new PDFParams instance",
     "ja": "しおりの設定を指定した新しいインスタンスを返します。\n\n@param bookmarks しおりを生成する場合はtrue、そうでなければfalse\n@return 新しいPDFParamsインスタンス"
+  },
+  "net.zamasoft.pdfg2d.pdf.params.PDFParams#withCMYKConversion(CMYKConversion)": {
+    "hash": "7a7e6a0a70d19d48",
+    "en": "Returns a new instance with the specified rules for converting RGB to CMYK.\n\n@param cmykConversion the rules\n@return new PDFParams instance",
+    "ja": "RGBからCMYKへの変換の規則を指定した新しいインスタンスを返します。\n\n@param cmykConversion 規則\n@return 新しいPDFParamsインスタンス"
   },
   "net.zamasoft.pdfg2d.pdf.params.PDFParams#withColorMode(ColorMode)": {
     "hash": "969094263f2247cc",
@@ -10085,9 +10360,9 @@
     "ja": "圧縮レベルを明示して、圧縮するストリームを作成します。\n\n@param out   下位のストリーム\n@param level deflateの圧縮レベル(zlibの既定にする場合は{@code -1}、または\n             {@code 0}-{@code 9})"
   },
   "net.zamasoft.pdfg2d.svg.PDFGVTBuilder": {
-    "hash": "5e43b4bc7b5ff56d",
-    "en": "Extended GVT builder that adds transparency handling for PDF output.\n\n<p>\nThis class overrides the composite building process to wrap partially\ntransparent graphics nodes with {@link PDFGraphicsNodeRable}, enabling\nproper transparency rendering in PDF documents.\n\n@since 1.0",
-    "ja": "PDF出力のための透明の扱いを加えた、拡張GVTビルダです。\n\n<p>\nこのクラスは合成ノードの構築処理をオーバーライドし、部分的に透明なグラフィックスノードを{@link PDFGraphicsNodeRable}で包んで、PDF文書で透明が正しく描画されるようにします。\n\n@since 1.0"
+    "hash": "731e0b70ccc86d13",
+    "en": "Extended GVT builder that adds transparency handling for PDF output.\n\n<p>\nThis class overrides the composite building process to wrap partially\ntransparent graphics nodes with {@link PDFTransparencyRable}, enabling\nproper transparency rendering in PDF documents.\n\n@since 1.0",
+    "ja": "PDF出力のための透明の扱いを加えた、拡張GVTビルダです。\n\n<p>\nこのクラスは合成ノードの構築処理をオーバーライドし、部分的に透明なグラフィックスノードを{@link PDFTransparencyRable}で包んで、PDF文書で透明が正しく描画されるようにします。\n\n@since 1.0"
   },
   "net.zamasoft.pdfg2d.svg.PDFGVTBuilder#PDFGVTBuilder()": {
     "hash": "7ce1eff089b486af",
@@ -10100,9 +10375,9 @@
     "ja": "ベクターを強制するかどうかを指定して、新しいGVTビルダを作成します。\n\n@param forceVector 透明な要素をベクターで出力することを強制する場合はtrue"
   },
   "net.zamasoft.pdfg2d.svg.PDFGVTBuilder#buildComposite(BridgeContext,Element,CompositeGraphicsNode)": {
-    "hash": "ae9ba30a31109e51",
-    "en": "Overrides composite building to add transparency handling.\n\n<p>\nFor each child node with partial transparency (AlphaComposite with\nSRC_OVER rule and alpha < 1.0), this method wraps the node with a\n{@link PDFGraphicsNodeRable} filter to enable proper PDF transparency output.\n\n@param ctx the bridge context\n@param e   the DOM element being processed\n@param cgn the composite graphics node being built",
-    "ja": "合成ノードの構築をオーバーライドし、透明の扱いを加えます。\n\n<p>\n部分的に透明な子ノード(規則がSRC_OVERでalphaが1.0未満のAlphaComposite)それぞれについて、ノードを{@link PDFGraphicsNodeRable}フィルタで包み、PDFの透明を正しく出力できるようにします。\n\n@param ctx ブリッジコンテキスト\n@param e   処理中のDOM要素\n@param cgn 構築中の合成グラフィックスノード"
+    "hash": "4fbe48ee5e6d6476",
+    "en": "Overrides composite building to add transparency handling.\n\n<p>\nFor each child node with partial transparency (AlphaComposite with\nSRC_OVER rule and alpha &lt; 1.0), this method wraps the node with a\n{@link PDFTransparencyRable} filter to enable proper PDF transparency output.\n\n@param ctx the bridge context\n@param e   the DOM element being processed\n@param cgn the composite graphics node being built",
+    "ja": "合成ノードの構築をオーバーライドし、透明の扱いを加えます。\n\n<p>\n部分的に透明な子ノード(規則がSRC_OVERでalphaが1.0未満のAlphaComposite)それぞれについて、ノードを{@link PDFTransparencyRable}フィルタで包み、PDFの透明を正しく出力できるようにします。\n\n@param ctx ブリッジコンテキスト\n@param e   処理中のDOM要素\n@param cgn 構築中の合成グラフィックスノード"
   },
   "net.zamasoft.pdfg2d.svg.SVGBridgeGraphics2D": {
     "hash": "232e6604d90c5ca4",
@@ -10150,14 +10425,19 @@
     "ja": "この寸法の文字列表現を返します。\n\n@return \"ClassName[width,height]\"の形式の文字列"
   },
   "net.zamasoft.pdfg2d.svg.SVGImage": {
-    "hash": "9f6d8c06aaf08b1c",
-    "en": "Image implementation that wraps an SVG graphics node.\n\n<p>\nThis record represents an SVG image as a Batik {@link GraphicsNode} with\nspecified dimensions. When drawn, it renders the SVG content using\n{@link SVGBridgeGraphics2D}.\n\n@param node   the GVT graphics node containing the SVG content\n@param width  the width in user units\n@param height the height in user units\n@author MIYABE Tatsuhiko\n@since 1.0",
-    "ja": "SVGのグラフィックスノードを包む画像の実装です。\n\n<p>\nこのレコードは、SVG画像を寸法付きのBatikの{@link GraphicsNode}として表します。描画するときは、{@link SVGBridgeGraphics2D}を使ってSVGの内容を描画します。\n\n@param node   SVGの内容を持つGVTのグラフィックスノード\n@param width  ユーザー単位の幅\n@param height ユーザー単位の高さ\n@author MIYABE Tatsuhiko\n@since 1.0"
+    "hash": "96033004d239abac",
+    "en": "Image implementation that wraps an SVG graphics node.\n\n<p>\nThis record represents an SVG image as a Batik {@link GraphicsNode} with\nspecified dimensions. When drawn, it renders the SVG content using\n{@link SVGBridgeGraphics2D}.\n\n@param node   the GVT graphics node containing the SVG content\n@param width  the width in user units\n@param height the height in user units\n@param viewBox the root's viewBox and preserveAspectRatio, or null (then {@link #viewport} gives null)\n@author MIYABE Tatsuhiko\n@since 1.0",
+    "ja": "SVGのグラフィックスノードを包む画像の実装です。\n\n<p>\nこのレコードは、SVG画像を寸法付きのBatikの{@link GraphicsNode}として表します。描画するときは、{@link SVGBridgeGraphics2D}を使ってSVGの内容を描画します。\n\n@param node   SVGの内容を持つGVTのグラフィックスノード\n@param width  ユーザー単位の幅\n@param height ユーザー単位の高さ\n@param viewBox ルートのviewBoxとpreserveAspectRatio、またはnull(そのとき{@link #viewport}はnullを返します)\n@author MIYABE Tatsuhiko\n@since 1.0"
   },
   "net.zamasoft.pdfg2d.svg.SVGImage#SVGImage(GraphicsNode,double,double)": {
     "hash": "173a8f0fe3da2612",
     "en": "Constructs an image with intrinsic dimensions (for compatibility with previous behavior).",
     "ja": "固有寸法ありとして構築します(従来互換)。"
+  },
+  "net.zamasoft.pdfg2d.svg.SVGImage#SVGImage(GraphicsNode,double,double,Intrinsic)": {
+    "hash": "103058ba45258c8c",
+    "en": "Constructs an image without a viewBox: it is only scaled to another size.",
+    "ja": "viewBoxを持たない画像を作成します: 別の大きさには拡大縮小されるだけです。"
   },
   "net.zamasoft.pdfg2d.svg.SVGImage#drawTo(GC)": {
     "hash": "019852e9329acc7b",
@@ -10183,6 +10463,16 @@
     "hash": "176ec7d78471b9fe",
     "en": "Returns the width of this image.\n\n@return the width in user units",
     "ja": "この画像の幅を返します。\n\n@return ユーザー単位の幅"
+  },
+  "net.zamasoft.pdfg2d.svg.SVGImage#viewport(double,double)": {
+    "hash": "4b5dd69039148f6d",
+    "en": "The image laid out in a viewport of another size (2026-11-26): its viewBox fits the viewport by its\npreserveAspectRatio, as browsers do. A box of another ratio than the image's stretched the drawing: an icon's\ncircle in a tall box became a tall ellipse (BBC Sport's search icon). Null without a viewBox, or with\npreserveAspectRatio=\"none\", which stretch.",
+    "ja": "別の大きさのビューポートに置いた画像です(2026-11-26): ブラウザと同じく、viewBoxをpreserveAspectRatioに\n従ってビューポートに収めます。画像と比率の違う箱では描画が引き伸ばされ、縦長の箱の中のアイコンの円が\n縦長の楕円になっていました(BBC Sportの検索のアイコン)。viewBoxが無い場合や、引き伸ばす\npreserveAspectRatio=\"none\"の場合はnullです。"
+  },
+  "net.zamasoft.pdfg2d.svg.SVGImage.ViewBox": {
+    "hash": "e0a13473463c4b74",
+    "en": "The root's viewBox and preserveAspectRatio, with which {@link #viewport} lays the image out anew (2026-11-26).\n\n@param x      the viewBox's x\n@param y      the viewBox's y\n@param width  the viewBox's width\n@param height the viewBox's height\n@param align  the alignment, a {@code SVGPreserveAspectRatio.SVG_PRESERVEASPECTRATIO_*} constant\n@param meet   true for meet, false for slice",
+    "ja": "ルートのviewBoxとpreserveAspectRatioです。{@link #viewport}はこれで画像を組み直します(2026-11-26)。\n\n@param x      viewBoxのx\n@param y      viewBoxのy\n@param width  viewBoxの幅\n@param height viewBoxの高さ\n@param align  揃え方。{@code SVGPreserveAspectRatio.SVG_PRESERVEASPECTRATIO_*}の定数\n@param meet   meetならtrue、sliceならfalse"
   },
   "net.zamasoft.pdfg2d.svg.SVGUserAgent": {
     "hash": "4abdbeafdd557862",

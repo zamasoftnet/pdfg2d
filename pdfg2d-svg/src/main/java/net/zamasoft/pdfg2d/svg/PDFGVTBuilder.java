@@ -13,7 +13,7 @@ import org.w3c.dom.Element;
  * 
  * <p>
  * This class overrides the composite building process to wrap partially
- * transparent graphics nodes with {@link PDFGraphicsNodeRable}, enabling
+ * transparent graphics nodes with {@link PDFTransparencyRable}, enabling
  * proper transparency rendering in PDF documents.
  * 
  * @since 1.0
@@ -44,8 +44,8 @@ public class PDFGVTBuilder extends GVTBuilder {
 	 * 
 	 * <p>
 	 * For each child node with partial transparency (AlphaComposite with
-	 * SRC_OVER rule and alpha < 1.0), this method wraps the node with a
-	 * {@link PDFGraphicsNodeRable} filter to enable proper PDF transparency output.
+	 * SRC_OVER rule and alpha &lt; 1.0), this method wraps the node with a
+	 * {@link PDFTransparencyRable} filter to enable proper PDF transparency output.
 	 *
 	 * @param ctx the bridge context
 	 * @param e   the DOM element being processed
