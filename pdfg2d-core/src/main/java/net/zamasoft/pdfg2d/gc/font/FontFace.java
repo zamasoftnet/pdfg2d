@@ -51,6 +51,16 @@ public class FontFace {
 	 */
 	public Loader loader = null;
 
+	/**
+	 * Whether {@link #loader} may resolve the face to an installed font ({@code local()}), whose italic and weight
+	 * come from the font itself when the descriptors are normal and 400 (2026-12-07). A manager that selects the faces
+	 * of a family before reading them must then assume that an upright face may be italic and a 400 face of any weight.
+	 * A caller whose sources are all URLs says {@code false}: an italic style then reads only the faces that can win
+	 * for it, not every upright face of the family to rule it out (the MongoDB documentation page, whose CJK families
+	 * are 9 upright weights each, 72MB in all, timed out).
+	 */
+	public boolean mayBeLocal = true;
+
 	/** Finds the source of a pending face (see {@link FontFace#loader}). */
 	@FunctionalInterface
 	public interface Loader {

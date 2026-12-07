@@ -3,6 +3,8 @@ package net.zamasoft.pdfg2d.gc.font;
 import java.io.Serializable;
 import java.util.Arrays;
 
+import net.zamasoft.pdfg2d.font.FontSource;
+
 /**
  * Represents the metrics information for multiple fonts.
  * <p>
@@ -91,6 +93,33 @@ public record FontListMetrics(FontMetrics[] metrics, double ascent, double desce
 	 */
 	public double getSpaceAdvance() {
 		return this.getPrimary().getSpaceAdvance();
+	}
+
+	/**
+	 * Returns the advance of a character in the font that draws it: the first font of the list that can display it
+	 * (2026-12-07, for the ch unit, the advance of "0").
+	 * <p>
+	 * ch was the largest x-height of the list. Once only the faces of a web font that the style chooses were read,
+	 * the bold faces left the list of the monospace text on the RFC pages of datatracker.ietf.org, and their
+	 * {@code width: 80ch} went from 431 to 418 pt, under the 427 pt of their 72-column lines, which then broke in
+	 * two; the "0" of their Noto Sans Mono is 0.6 em, 468 pt.
+	 * </p>
+	 *
+	 * @param c the character
+	 * @return the advance, or NaN when no font of the list can display it, or the font that can does not know it
+	 */
+	public double getCharAdvance(final int c) {
+		for (final FontMetrics fm : this.metrics) {
+			final FontSource source = fm.getFontSource();
+			if (source == null) {
+				return Double.NaN;
+			}
+			if (source.canDisplay(c)) {
+				final short advance = source.getCharAdvance(c);
+				return advance < 0 ? Double.NaN : fm.getFontSize() * advance / FontSource.DEFAULT_UNITS_PER_EM;
+			}
+		}
+		return Double.NaN;
 	}
 
 	/**

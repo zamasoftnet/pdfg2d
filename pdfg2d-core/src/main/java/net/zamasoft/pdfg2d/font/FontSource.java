@@ -159,6 +159,19 @@ public interface FontSource extends Serializable {
 	public short getSpaceAdvance();
 
 	/**
+	 * Returns the horizontal advance of a character, for the ch unit (the advance of "0").
+	 *
+	 * <p>The default does not know it. Ask {@link #canDisplay} first: a font that cannot display the character
+	 * answers what its missing glyph would take.</p>
+	 *
+	 * @param c the character
+	 * @return the advance in 1/1000 em, or a negative value when it is not known
+	 */
+	public default short getCharAdvance(final int c) {
+		return -1;
+	}
+
+	/**
 	 * Returns the OpenType OS/2 {@code fsType} embedding permission flags.
 	 *
 	 * <p>Font sources without an OS/2 table return {@code 0}. Consumers that

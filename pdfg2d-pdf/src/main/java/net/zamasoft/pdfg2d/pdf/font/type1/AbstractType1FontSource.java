@@ -99,6 +99,12 @@ public abstract class AbstractType1FontSource extends AbstractFontSource impleme
 
 	abstract int toGID(int c);
 
+	@Override
+	public short getCharAdvance(final int c) {
+		final int gid = this.toGID(c);
+		return this.canDisplayGID(gid) ? this.getAdvance(gid) : -1;
+	}
+
 	abstract String getEncoding();
 
 	public boolean canDisplay(int c) {

@@ -161,6 +161,11 @@ public class CIDKeyedFontSource extends AbstractFontSource implements CIDFontSou
 		return this.spaceAdvance;
 	}
 
+	@Override
+	public short getCharAdvance(final int c) {
+		return this.canDisplay(c) ? this.getWArray().getWidth(this.hcmap.getCIDTable().toCID(c)) : -1;
+	}
+
 	/**
 	 * Overrides the font name used in PDF output.
 	 *

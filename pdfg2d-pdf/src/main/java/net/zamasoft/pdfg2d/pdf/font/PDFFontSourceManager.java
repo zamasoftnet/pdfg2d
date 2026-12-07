@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -109,7 +110,11 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	/**
 	 * Deletes font files created by this manager (fetched resources and variable font copies), closing opened fonts as well.
 	 */
-	public void close() {
+	public synchronized void close() {
+		for (final net.zamasoft.pdfg2d.font.FontFile font : this.retainedFonts) {
+			font.close();
+		}
+		this.retainedFonts.clear();
 		final List<File> files = new ArrayList<File>(this.uriToFile.values());
 		files.addAll(this.instanceFiles);
 		for (final File file : files) {
@@ -127,29 +132,51 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	}
 
 	/**
-	 * Faces with a {@link FontFace#loader} that no font style has asked for yet, by normalized family name
-	 * (2026-10-08). {@link #lookup(FontStyle, FontFamilyList, List, boolean)} reads the faces of a family the first
-	 * time a style names it; a family the document declares and never uses is never fetched or read.
+	 * Select from declarations, not the history of reads (2026-12-07): the MongoDB documentation page read
+	 * 27 CJK faces, 72MB, and timed out. Only the current score's top group is needed, including all ties.
+	 * An unread face has an upper bound; a failed face keeps that bound instead of triggering more downloads.
 	 */
-	private transient Map<String, List<FontFace>> pendingFaces = null;
+	private final Map<String, List<FaceEntry>> documentFaces = new HashMap<>();
+	private final Map<FontFace, FaceEntry> faceEntries = new IdentityHashMap<>();
+	private final List<net.zamasoft.pdfg2d.font.FontFile> retainedFonts = new ArrayList<>();
+
+	private enum FaceState { UNREAD, READ, FAILED }
+
+	private static final class FaceEntry {
+		final FontFace face;
+		FaceState state = FaceState.UNREAD;
+		final List<FontSource> sources = new ArrayList<>();
+		final List<Instance> instances = new ArrayList<>();
+		File file;
+		File sfnt;
+		boolean vertical;
+		long bytes;
+
+		FaceEntry(final FontFace face) {
+			this.face = face;
+		}
+	}
+
+	private static final class Instance {
+		final Weight weight;
+		final Map<String, Double> axes;
+		List<FontSource> sources;
+
+		Instance(final Weight weight, final Map<String, Double> axes) {
+			this.weight = weight;
+			this.axes = axes;
+		}
+	}
 
 	/**
-	 * Registers a font face. A face with a {@link FontFace#loader} is read when a font style first names one of its
-	 * families other than the generic ones (2026-10-08); a face that names only generic families, and a face whose
-	 * source is set, are read now.
+	 * Registers a declaration. Named document families are selected when looked up; declarations with only
+	 * generic names (or no name) retain their immediate loading behavior.
 	 *
 	 * @param face the face
-	 * @throws IOException if the font of a face whose source is set cannot be read
+	 * @throws IOException if an immediately read source cannot be read
 	 */
 	public synchronized void addFontFace(final FontFace face) throws IOException {
-		// Selections made before this face may have to take it (2026-10-08)
 		this.fontListCache = null;
-		if (face.loader == null) {
-			this.readFontFace(face);
-			return;
-		}
-		// Pending under the family names it declares; a generic family in the list (foliojet adds the default one) does
-		// not make a style that names only the generic family read it. A face that names no family is read now.
 		final List<String> names = new ArrayList<>();
 		for (int i = 0; face.fontFamily != null && i < face.fontFamily.getLength(); ++i) {
 			if (!face.fontFamily.get(i).isGenericFamily()) {
@@ -157,183 +184,399 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 			}
 		}
 		if (names.isEmpty()) {
-			this.load(face);
+			final FaceEntry entry = new FaceEntry(face);
+			this.load(entry, true);
 			return;
 		}
-		if (this.pendingFaces == null) {
-			this.pendingFaces = new HashMap<>();
-		}
+		final FaceEntry entry = this.faceEntries.computeIfAbsent(face, FaceEntry::new);
 		for (final String name : names) {
-			final List<FontFace> faces = this.pendingFaces.computeIfAbsent(name, k -> new ArrayList<>());
-			if (!faces.contains(face)) {
-				faces.add(face);
+			final List<FaceEntry> faces = this.documentFaces.computeIfAbsent(name, k -> new ArrayList<>());
+			if (!faces.contains(entry)) {
+				faces.add(entry);
 			}
 		}
 	}
 
-	/** Reads the pending faces of a family (normalized name) before it is looked up. */
-	private void loadPendingFaces(final String name) {
-		if (this.pendingFaces == null) {
+	private void selectFaces(final FontStyle style, final String name, final List<FaceEntry> faces,
+			final List<FontSource> result, final boolean verticalOnly) {
+		for (final FaceEntry entry : faces) {
+			if (entry.state == FaceState.UNREAD && entry.face.local != null) {
+				this.tryLoad(entry);
+			}
+		}
+		// A face that could not be read keeps the faces ranked below it out (the next family draws, as in Chrome), but
+		// not the faces of its own rank, which Chrome tries in its place. The rank is what the descriptors declare, as
+		// CSS matches faces, and each face is kept out on its own, unread if it is still unread (2026-12-07): Genericons
+		// declares three faces alike, EOT, WOFF and SVG, and the bound of the two unreadable ones, which might have
+		// been variable fonts with a bold instance, kept the static WOFF face out of a bold style, and the search icon
+		// of nba.com had no font. Counting a failed face by its bound also stopped the reads before a readable face of
+		// another weight, and ranking the family as a whole let a face below the failed one in when another lookup had
+		// read it: both made the choice depend on the order of the lookups
+		int best;
+		int failedRank;
+		for (;;) {
+			failedRank = -1;
+			for (final FaceEntry entry : faces) {
+				if (entry.state == FaceState.FAILED) {
+					failedRank = Math.max(failedRank, this.declaredScore(entry.face, style, name, verticalOnly));
+				}
+			}
+			best = -1;
+			FaceEntry next = null;
+			int upper = -1;
+			for (final FaceEntry entry : faces) {
+				if (entry.state == FaceState.FAILED
+						|| this.declaredScore(entry.face, style, name, verticalOnly) < failedRank) {
+					continue;
+				}
+				final int score = this.faceScore(entry, style, name, verticalOnly);
+				if (entry.state == FaceState.UNREAD) {
+					if (score > upper) {
+						upper = score;
+						next = entry;
+					}
+				} else {
+					best = Math.max(best, score);
+				}
+			}
+			if (next == null || upper < best) {
+				break;
+			}
+			this.tryLoad(next);
+		}
+		if (best < 0) {
 			return;
 		}
-		final List<FontFace> faces = this.pendingFaces.remove(name);
-		if (faces == null) {
-			return;
-		}
-		for (final FontFace face : faces) {
-			// A face with several family names is pending under each of them: read once
-			if (face.loader != null) {
-				this.load(face);
+		for (final FaceEntry entry : faces) {
+			if (entry.state != FaceState.READ
+					|| this.declaredScore(entry.face, style, name, verticalOnly) < failedRank) {
+				continue;
+			}
+			for (final FontSource source : entry.sources) {
+				if (this.score(style, source, name, verticalOnly) == best) {
+					result.add(source);
+				}
+			}
+			for (final Instance instance : entry.instances) {
+				if (this.descriptorScore(entry.face, instance.weight, entry.vertical, false, style, name,
+						verticalOnly) != best) {
+					continue;
+				}
+				this.createInstance(entry, instance);
+				for (final FontSource source : instance.sources) {
+					if (this.score(style, source, name, verticalOnly) == best) {
+						result.add(source);
+					}
+				}
 			}
 		}
 	}
 
-	/** Lets the loader of a face find its source and read it. */
-	private void load(final FontFace face) {
+	private int faceScore(final FaceEntry entry, final FontStyle style, final String name,
+			final boolean verticalOnly) {
+		if (entry.state != FaceState.READ) {
+			return this.boundScore(entry, style, name, verticalOnly);
+		}
+		int best = -1;
+		for (final FontSource source : entry.sources) {
+			best = Math.max(best, this.score(style, source, name, verticalOnly));
+		}
+		for (final Instance instance : entry.instances) {
+			best = Math.max(best, this.descriptorScore(entry.face, instance.weight, entry.vertical, false,
+					style, name, verticalOnly));
+		}
+		return best;
+	}
+
+	/** The score of a face by its declared descriptors alone: a weight range counts as each weight in it. */
+	private int declaredScore(final FontFace face, final FontStyle style, final String name,
+			final boolean verticalOnly) {
+		int best = this.descriptorScore(face, face.fontWeight, true, false, style, name, verticalOnly);
+		if (face.fontWeightMax != null) {
+			for (int w = face.fontWeight.w + 100; w <= face.fontWeightMax.w; w += 100) {
+				best = Math.max(best,
+						this.descriptorScore(face, Weight.valueOf("W_" + w), true, false, style, name, verticalOnly));
+			}
+		}
+		return best;
+	}
+
+	/** The highest score a face can have before it is read. */
+	private int boundScore(final FaceEntry entry, final FontStyle style, final String name,
+			final boolean verticalOnly) {
+		// A static file, a variable file without wght, or an unsuccessful probe can keep the descriptor weight.
+		int best = this.descriptorScore(entry.face, entry.face.fontWeight, true, true, style, name, verticalOnly);
+		for (final Weight weight : instanceWeights(entry.face, true)) {
+			best = Math.max(best, this.descriptorScore(entry.face, weight, true, true, style, name, verticalOnly));
+		}
+		if (entry.face.fontWeight == Weight.W_400 && entry.face.mayBeLocal) {
+			// local() ignores variation settings and a range when inheriting its own default weight.
+			for (final Weight weight : Weight.values()) {
+				best = Math.max(best, this.descriptorScore(entry.face, weight, true, true, style, name, verticalOnly));
+			}
+		}
+		return best;
+	}
+
+	private int descriptorScore(final FontFace face, final Weight weight, final boolean vertical,
+			final boolean unknown, final FontStyle style, final String name, final boolean verticalOnly) {
+		int best = -1;
+		final String sourceName = face.fontFamily.get(0).getName();
+		for (final Type type : this.outsidePolicy ? new Type[] { Type.EMBEDDED }
+				: new Type[] { Type.EMBEDDED, Type.CID_IDENTITY }) {
+			for (final Direction direction : vertical ? new Direction[] { Direction.LTR, Direction.TB }
+					: new Direction[] { Direction.LTR }) {
+				best = Math.max(best, this.score(style, type, direction, sourceName,
+						face.fontStyle == Style.ITALIC, weight, face.widthClass, name, verticalOnly));
+				// A loader that may resolve local() keeps the font's own italic under a normal descriptor. (So does a
+				// Type 1 file at a URL, which no browser reads: it is taken by its descriptor.)
+				if (unknown && face.mayBeLocal && face.fontStyle != Style.ITALIC) {
+					best = Math.max(best, this.score(style, type, direction, sourceName, true, weight,
+							face.widthClass, name, verticalOnly));
+				}
+			}
+		}
+		return best;
+	}
+
+	private void tryLoad(final FaceEntry entry) {
+		try {
+			this.load(entry, false);
+		} catch (final IOException | RuntimeException e) {
+			LOG.log(java.util.logging.Level.WARNING, "Failed to read font face: " + entry.face.fontFamily, e);
+		}
+	}
+
+	private void load(final FaceEntry entry, final boolean eager) throws IOException {
+		final FontFace face = entry.face;
 		final FontFace.Loader loader = face.loader;
 		face.loader = null;
+		entry.state = FaceState.FAILED;
 		this.fontListCache = null;
-		loader.load(face, this::readFontFace);
+		final long start = System.nanoTime();
+		try {
+			final FontFace.Reader reader = f -> {
+				this.readFontFace(entry);
+				if (eager) {
+					this.createEagerInstances(entry);
+				}
+			};
+			if (loader == null) {
+				reader.read(face);
+				entry.state = FaceState.READ;
+			} else if (loader.load(face, reader)) {
+				entry.state = FaceState.READ;
+			}
+		} finally {
+			LOG.fine(() -> "font-face family=" + face.fontFamily + " weight=" + face.fontWeight
+					+ ".." + face.fontWeightMax + " style=" + face.fontStyle + " source=" + sourceName(face)
+					+ " bytes=" + entry.bytes + " ms=" + (System.nanoTime() - start) / 1_000_000
+					+ " success=" + (entry.state == FaceState.READ));
+		}
 	}
 
-	private void readFontFace(final FontFace face) throws IOException {
-		final List<FontSource> list = new ArrayList<FontSource>();
-		// A document's own fonts ({@link #outsidePolicy}) get only the embedded form (2026-10-08): the CID-identity
-		// form, which leaves the font out of the PDF, ranked above the embedded one under the cid-identity policy, and
-		// the reader does not have the document's font
-		final boolean cidIdentityForm = !this.outsidePolicy;
-		// Selections made before this face may have to take it (2026-10-08)
-		this.fontListCache = null;
+	private static String sourceName(final FontFace face) {
+		return face.local != null ? "local(" + face.local.getFontName() + ")"
+				: face.src == null ? "unresolved" : String.valueOf(face.src.getURI());
+	}
+
+	private File resourceFile(final FaceEntry entry) throws IOException {
+		final FontFace face = entry.face;
+		if (face.src.isFile() && isResourceItself(face.src)) {
+			final File file = face.src.getFile();
+			entry.bytes += file.length();
+			return file;
+		}
+		File file = this.uriToFile.get(face.src.getURI());
+		if (file == null) {
+			file = File.createTempFile("copper-font-face", ".font");
+			try (InputStream in = face.src.getInputStream(); OutputStream out = new FileOutputStream(file)) {
+				final byte[] buffer = new byte[8192];
+				for (int count; (count = in.read(buffer)) != -1;) {
+					entry.bytes += count;
+					out.write(buffer, 0, count);
+				}
+			} catch (final IOException | RuntimeException e) {
+				file.delete();
+				throw e;
+			}
+			this.uriToFile.put(face.src.getURI(), file);
+		}
+		return file;
+	}
+
+	private void readFontFace(final FaceEntry entry) throws IOException {
+		final FontFace face = entry.face;
+		entry.instances.clear();
+		entry.sources.clear();
 		if (face.local != null) {
-			try (final var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-				final var embedded = executor.submit(
-						() -> FontLoader.readSystemFont(face, FontLoader.Type.EMBEDDED, face.local, null));
-				final var cidIdentity = cidIdentityForm ? executor.submit(
-						() -> FontLoader.readSystemFont(face, FontLoader.Type.CID_IDENTITY, face.local, null)) : null;
-				list.add(await(embedded));
-				if (cidIdentity != null) {
-					list.add(await(cidIdentity));
-				}
-			}
-		} else {
-			File file;
-			if (face.src.isFile() && isResourceItself(face.src)) {
-				file = face.src.getFile();
-			} else {
-				file = this.uriToFile.get(face.src.getURI());
-				if (file == null) {
-					file = File.createTempFile("copper-font-face", ".font");
-					// Own the file until registration and delete it if fetching fails (until 2026-10-04, failures excluded it from close()
-					// cleanup, leaving it until process exit through deleteOnExit).
-					try (InputStream in = face.src.getInputStream(); OutputStream out = new FileOutputStream(file)) {
-						in.transferTo(out);
-					} catch (final IOException | RuntimeException e) {
-						file.delete();
-						throw e;
-					}
-					this.uriToFile.put(face.src.getURI(), file);
-				}
-			}
-			// **Create and register static instances at representative weights for variable fonts (fvar+glyf)**
-			// (2026-08-20). Google Fonts began distributing variable fonts by default;
-			// previously only one default instance (not necessarily Regular) was available,
-			// collapsing all intermediate font-weight values. Generate nine instances with wght pinned
-			// at CSS weight steps (100-900), then use each instance's OS/2
-			// usWeightClass for normal weight selection. Other axes use their defaults.
-			// Each entry = (font file, weight assigned to that file).
-			final java.util.List<Object[]> fontEntries = new ArrayList<>();
-			try (final net.zamasoft.pdfg2d.font.FontFile ff = new net.zamasoft.pdfg2d.font.FontFile(file)) {
-				// Decompressed WOFF/WOFF2 files are no longer needed after creating copies. Close and delete them.
-				final File sfnt = ff.getSfntFile();
-				if (net.zamasoft.pdfg2d.font.VariableFontInstancer.isVariable(sfnt)) {
-					final java.util.List<String> axisTags = net.zamasoft.pdfg2d.font.VariableFontInstancer
-							.axisTags(sfnt);
-					// Use the font-variation-settings descriptor's coordinates as the base
-					// (2026-08-20). If wght is explicit, do not sweep weights.
-					final java.util.Map<String, Double> baseAxes = face.variationSettings == null
-							? java.util.Map.of()
-							: face.variationSettings;
-					if (baseAxes.containsKey("wght") || !axisTags.contains("wght")) {
-						if (!baseAxes.isEmpty()) {
-							final Double wght = baseAxes.get("wght");
-							final net.zamasoft.pdfg2d.gc.font.FontStyle.Weight weight = wght == null
-									? face.fontWeight
-									: net.zamasoft.pdfg2d.gc.font.FontStyle.Weight.valueOf(
-											"W_" + Math.max(1, Math.min(9, Math.round(wght / 100.0))) * 100);
-							fontEntries.add(new Object[] { this.instantiate(sfnt, baseAxes), weight });
+			final List<FontSource> sources = this.readSources(face, null);
+			this.registerSources(face, sources);
+			entry.sources.addAll(sources);
+			return;
+		}
+		final File file = this.resourceFile(entry);
+		entry.file = file;
+		net.zamasoft.pdfg2d.font.FontFile probe = null;
+		try {
+			probe = new net.zamasoft.pdfg2d.font.FontFile(file);
+			final File sfnt = probe.getSfntFile();
+			if (net.zamasoft.pdfg2d.font.VariableFontInstancer.isVariable(sfnt)) {
+				final boolean wght = net.zamasoft.pdfg2d.font.VariableFontInstancer.axisTags(sfnt).contains("wght");
+				final Map<String, Double> base = face.variationSettings == null ? Map.of() : face.variationSettings;
+				final List<Instance> instances = new ArrayList<>();
+				if (wght || !base.isEmpty()) {
+					for (final Weight weight : instanceWeights(face, wght)) {
+						final Map<String, Double> axes = new LinkedHashMap<>(base);
+						if (wght && !axes.containsKey("wght")) {
+							axes.put("wght", (double) weight.w);
 						}
-						// Empty baseAxes and no wght axis: no instantiation needed (use default).
-					} else if (face.fontWeightMax != null && face.fontWeightMax.w > face.fontWeight.w) {
-						// A range in the descriptor (font-weight: 100 900, 2026-12-01): the CSS weight steps within it. Only
-						// the first weight had an instance, so Vercel's Geist was drawn at 100 for every weight, bold
-						// synthesized. A weight outside the range takes the nearest end, as the font matcher chooses.
-						for (int w = face.fontWeight.w; w <= face.fontWeightMax.w; w += 100) {
-							final java.util.Map<String, Double> axes = new java.util.LinkedHashMap<>(baseAxes);
-							axes.put("wght", (double) w);
-							fontEntries.add(new Object[] { this.instantiate(sfnt, axes),
-									net.zamasoft.pdfg2d.gc.font.FontStyle.Weight.valueOf("W_" + w) });
-						}
-					} else if (face.fontWeight != net.zamasoft.pdfg2d.gc.font.FontStyle.Weight.W_400) {
-						// Explicit weight in the descriptor: pin only that instance.
-						final java.util.Map<String, Double> axes = new java.util.LinkedHashMap<>(baseAxes);
-						axes.put("wght", (double) face.fontWeight.w);
-						fontEntries.add(new Object[] { this.instantiate(sfnt, axes), face.fontWeight });
-					} else {
-						// Unspecified (default 400): expand to nine CSS weight steps.
-						for (int w = 100; w <= 900; w += 100) {
-							final java.util.Map<String, Double> axes = new java.util.LinkedHashMap<>(baseAxes);
-							axes.put("wght", (double) w);
-							fontEntries.add(new Object[] { this.instantiate(sfnt, axes),
-									net.zamasoft.pdfg2d.gc.font.FontStyle.Weight.valueOf("W_" + w) });
-						}
+						instances.add(new Instance(weight, axes));
 					}
 				}
-			} catch (final Exception e) {
-				LOG.log(java.util.logging.Level.WARNING, "variable font instantiation failed; using default instance",
-						e);
-				fontEntries.clear();
-			}
-			if (fontEntries.isEmpty()) {
-				fontEntries.add(new Object[] { file, face.fontWeight });
-			}
-			for (final Object[] entry : fontEntries) {
-				final File fontFile = (File) entry[0];
-				final FontFace wface;
-				if (entry[1] == face.fontWeight) {
-					wface = face;
-				} else {
-					wface = new FontFace();
-					wface.src = face.src;
-					wface.index = face.index;
-					wface.local = face.local;
-					wface.fontFamily = face.fontFamily;
-					wface.fontWeight = (net.zamasoft.pdfg2d.gc.font.FontStyle.Weight) entry[1];
-					wface.fontStyle = face.fontStyle;
-					wface.widthClass = face.widthClass;
-					wface.unicodeRange = face.unicodeRange;
-					wface.panose = face.panose;
-					wface.cmap = face.cmap;
-					wface.vcmap = face.vcmap;
+				if (!instances.isEmpty()) {
+					entry.vertical = probe.getFont(face.index).getTable(net.zamasoft.pdfg2d.font.table.Table.GSUB) != null;
+					entry.sfnt = sfnt;
+					entry.instances.addAll(instances);
+					this.retainedFonts.add(probe);
+					probe = null;
+					return;
 				}
-				try (final var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-					final var embedded = executor.submit(() -> {
-						final var sources = new ArrayList<FontSource>();
-						FontLoader.readTTF(sources, wface, FontLoader.Type.EMBEDDED, fontFile, wface.index, null);
-						return sources;
-					});
-					final var cidIdentity = cidIdentityForm ? executor.submit(() -> {
-						final var sources = new ArrayList<FontSource>();
-						FontLoader.readTTF(sources, wface, FontLoader.Type.CID_IDENTITY, fontFile, wface.index, null);
-						return sources;
-					}) : null;
-					list.addAll(await(embedded));
-					if (cidIdentity != null) {
-						list.addAll(await(cidIdentity));
-					}
-				}
+			}
+		} catch (final Exception e) {
+			LOG.log(java.util.logging.Level.WARNING, "variable font probe failed; using default instance", e);
+		} finally {
+			if (probe != null) {
+				probe.close();
 			}
 		}
+		final List<FontSource> sources = this.readSources(face, file);
+		this.registerSources(face, sources);
+		entry.sources.addAll(sources);
+	}
 
+	private static List<Weight> instanceWeights(final FontFace face, final boolean wght) {
+		final Double explicit = face.variationSettings == null ? null : face.variationSettings.get("wght");
+		if (explicit != null) {
+			return List.of(Weight.valueOf("W_" + Math.max(1, Math.min(9, Math.round(explicit / 100.0))) * 100));
+		}
+		if (!wght) {
+			return List.of(face.fontWeight);
+		}
+		final int min;
+		final int max;
+		if (face.fontWeightMax != null && face.fontWeightMax.w > face.fontWeight.w) {
+			min = face.fontWeight.w;
+			max = face.fontWeightMax.w;
+		} else if (face.fontWeight != Weight.W_400) {
+			return List.of(face.fontWeight);
+		} else {
+			min = 100;
+			max = 900;
+		}
+		final List<Weight> weights = new ArrayList<>();
+		for (int w = min; w <= max; w += 100) {
+			weights.add(Weight.valueOf("W_" + w));
+		}
+		return weights;
+	}
+
+	private void createInstance(final FaceEntry entry, final Instance instance) {
+		if (instance.sources != null) {
+			return;
+		}
+		instance.sources = List.of();
+		final long start = System.nanoTime();
+		try {
+			final File file = this.instantiate(entry.sfnt, instance.axes);
+			final FontFace weighted = weightedFace(entry.face, instance.weight);
+			final List<FontSource> sources = this.readSources(weighted, file);
+			this.registerSources(weighted, sources);
+			instance.sources = sources;
+		} catch (final IOException | RuntimeException e) {
+			LOG.log(java.util.logging.Level.WARNING, "Failed to create font instance: " + entry.face.fontFamily, e);
+		} finally {
+			LOG.fine(() -> "font-instance family=" + entry.face.fontFamily + " weight=" + instance.weight
+					+ " style=" + entry.face.fontStyle + " source=" + sourceName(entry.face)
+					+ " ms=" + (System.nanoTime() - start) / 1_000_000 + " success=" + !instance.sources.isEmpty());
+		}
+	}
+
+	private static FontFace weightedFace(final FontFace face, final Weight weight) {
+		final FontFace weighted = new FontFace();
+		weighted.index = face.index;
+		weighted.fontFamily = face.fontFamily;
+		weighted.fontWeight = weight;
+		weighted.fontStyle = face.fontStyle;
+		weighted.widthClass = face.widthClass;
+		weighted.unicodeRange = face.unicodeRange;
+		weighted.panose = face.panose;
+		weighted.cmap = face.cmap;
+		weighted.vcmap = face.vcmap;
+		return weighted;
+	}
+
+	private void createEagerInstances(final FaceEntry entry) throws IOException {
+		if (entry.instances.isEmpty()) {
+			return;
+		}
+		final List<File> files = new ArrayList<>();
+		try {
+			for (final Instance instance : entry.instances) {
+				final long start = System.nanoTime();
+				boolean success = false;
+				try {
+					files.add(this.instantiate(entry.sfnt, instance.axes));
+					success = true;
+				} finally {
+					LOG.fine("font-instance family=" + entry.face.fontFamily + " weight=" + instance.weight
+							+ " style=" + entry.face.fontStyle + " source=" + sourceName(entry.face)
+							+ " ms=" + (System.nanoTime() - start) / 1_000_000 + " success=" + success);
+				}
+			}
+		} catch (final Exception e) {
+			LOG.log(java.util.logging.Level.WARNING, "variable font instantiation failed; using default instance", e);
+			final List<FontSource> sources = this.readSources(entry.face, entry.file);
+			this.registerSources(entry.face, sources);
+			return;
+		}
+		final List<FontSource> sources = new ArrayList<>();
+		for (int i = 0; i < files.size(); ++i) {
+			sources.addAll(this.readSources(weightedFace(entry.face, entry.instances.get(i).weight), files.get(i)));
+		}
+		this.registerSources(entry.face, sources);
+	}
+
+	private List<FontSource> readSources(final FontFace face, final File file) throws IOException {
+		final List<FontSource> list = new ArrayList<>();
+		try (final var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			final var embedded = executor.submit(() -> {
+				final var sources = new ArrayList<FontSource>();
+				if (face.local != null) {
+					sources.add(FontLoader.readSystemFont(face, FontLoader.Type.EMBEDDED, face.local, null));
+				} else {
+					FontLoader.readTTF(sources, face, FontLoader.Type.EMBEDDED, file, face.index, null);
+				}
+				return sources;
+			});
+			final var cidIdentity = !this.outsidePolicy ? executor.submit(() -> {
+				final var sources = new ArrayList<FontSource>();
+				if (face.local != null) {
+					sources.add(FontLoader.readSystemFont(face, FontLoader.Type.CID_IDENTITY, face.local, null));
+				} else {
+					FontLoader.readTTF(sources, face, FontLoader.Type.CID_IDENTITY, file, face.index, null);
+				}
+				return sources;
+			}) : null;
+			list.addAll(await(embedded));
+			if (cidIdentity != null) {
+				list.addAll(await(cidIdentity));
+			}
+		}
+		return list;
+	}
+
+	private void registerSources(final FontFace face, final List<FontSource> list) {
 		if (face.unicodeRange != null && !face.unicodeRange.isEmpty()) {
 			for (int i = 0; i < list.size(); ++i) {
 				PDFFontSource source = (PDFFontSource) list.get(i);
@@ -570,7 +813,11 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 				continue;
 			} else {
 				name = FontUtils.normalizeName(name);
-				this.loadPendingFaces(name);
+				final List<FaceEntry> faces = this.documentFaces.get(name);
+				if (faces != null) {
+					this.selectFaces(fontStyle, name, faces, fontList, verticalOnly);
+					continue;
+				}
 				fonts = MultimapUtils.get(this.nameToFonts, name);
 				if (fonts == null) {
 					continue;
@@ -601,134 +848,144 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	 */
 	private Object[][] score(final FontStyle fontStyle, final FontSource[] fonts, final String name,
 			final boolean verticalOnly) {
-		final FontPolicyList policy = fontStyle.getPolicy();
 		boolean any = false;
-		Object[][] orders = new Object[fonts.length][2];
+		final Object[][] orders = new Object[fonts.length][2];
 		for (int j = 0; j < fonts.length; ++j) {
-			FontSource font = fonts[j];
-			int order = 0;
-
-			// Font type is the highest priority condition
-			if (font instanceof PDFFontSource) {
-				PDFFontSource pdfFont = (PDFFontSource) font;
-				Type type = pdfFont.getType();
-				for (int k = 0; k < policy.getLength(); ++k) {
-					FontPolicy policyCode = policy.get(k);
-					switch (policyCode) {
-						case CORE:
-							// CORE
-							if (type != Type.CORE) {
-								continue;
-							}
-							break;
-
-						case CID_KEYED:
-							// CID-Keyed
-							if (type != Type.CID_KEYED) {
-								continue;
-							}
-							break;
-
-						case CID_IDENTITY:
-							// CID Identity
-							if (type != Type.CID_IDENTITY) {
-								continue;
-							}
-							break;
-
-						case EMBEDDED:
-							// Embedded
-							if (type != Type.EMBEDDED) {
-								continue;
-							}
-							break;
-
-						case OUTLINES:
-							// Outlines
-							continue;
-
-						default:
-							throw new IllegalStateException();
-					}
-					order = policy.getLength() - k + 1;
-					break;
-				}
-				if (order == 0) {
-					// Only the embedded form: readers do not have a document's own font installed
-					if (!this.outsidePolicy || type != Type.EMBEDDED) {
-						continue;
-					}
-					order = 1;
-				}
-			} else {
-				order = 1;
+			final int order = this.score(fontStyle, fonts[j], name, verticalOnly);
+			if (order >= 0) {
+				orders[j][0] = NumberUtils.intValue(order);
+				orders[j][1] = fonts[j];
+				any = true;
 			}
-
-			// Select vertical/horizontal font sources according to text-orientation. mixed keeps
-			// both as candidates, with each source's canDisplay distinguishing character types.
-			Direction direction = fontStyle.getDirection();
-			Direction fsDirection = font.getDirection();
-			if (direction != Direction.TB && fsDirection == Direction.TB) {
-				continue;
-			}
-			if (direction == Direction.TB) {
-				if (fontStyle.getTextOrientation() == FontStyle.TextOrientation.UPRIGHT && verticalOnly
-						&& fsDirection != Direction.TB) {
-					continue;
-				}
-				if (fontStyle.getTextOrientation() == FontStyle.TextOrientation.SIDEWAYS
-						&& fsDirection == Direction.TB) {
-					continue;
-				}
-			}
-
-			// Prioritize exact family name matches
-			order <<= 4;
-			String fontName = FontUtils.normalizeName(font.getFontName());
-			if (fontName.equals(name)) {
-				order |= 1;
-			} else if (this.strictMatchName) {
-				continue;
-			}
-
-			// Italic check has higher priority than weight
-			order <<= 4;
-			Style style = fontStyle.getStyle();
-			if (style == Style.ITALIC) {
-				if (font.isItalic()) {
-					order |= 1;
-				}
-			} else if (style == Style.NORMAL) {
-				if (!font.isItalic()) {
-					order |= 1;
-				}
-			}
-
-			// Weight check
-			order <<= 4;
-			Weight weight = fontStyle.getWeight();
-			int delta = Math.abs(font.getWeight().w - weight.w);
-			order |= (0xF & ((1000 - delta) / 100));
-
-			// Width class (font-stretch, 2026-08-29). Among fonts tied on italic/weight,
-			// select the closest width class. Order follows css-fonts-4 §5.2 step 1:
-			// if the requested width is normal or narrower, try all narrower widths first (nearest first), then wider widths.
-			// Reverse that order if the requested width is wider than normal. Five bits (penalty 0..16).
-			order <<= 5;
-			order |= 31 - widthPenalty(fontStyle.getWidthClass(), font.getWidthClass());
-
-			// Oblique has lower priority since it can use transformation
-			order <<= 4;
-			if (style == Style.OBLIQUE) {
-				if (font.isItalic()) {
-					order |= 1;
-				}
-			}
-			orders[j][0] = NumberUtils.intValue(order);
-			orders[j][1] = font;
-			any = true;
 		}
 		return any ? orders : null;
+	}
+
+	private int score(final FontStyle style, final FontSource font, final String name, final boolean verticalOnly) {
+		return this.score(style, font instanceof PDFFontSource pdf ? pdf.getType() : null, font.getDirection(),
+				font.getFontName(), font.isItalic(), font.getWeight(), font.getWidthClass(), name, verticalOnly);
+	}
+
+	private int score(final FontStyle fontStyle, final Type type, final Direction fsDirection,
+			final String sourceName, final boolean italic, final Weight sourceWeight, final int widthClass,
+			final String name, final boolean verticalOnly) {
+		final FontPolicyList policy = fontStyle.getPolicy();
+		int order = 0;
+
+		// Font type is the highest priority condition
+		if (type != null) {
+			for (int k = 0; k < policy.getLength(); ++k) {
+				FontPolicy policyCode = policy.get(k);
+				switch (policyCode) {
+					case CORE:
+						// CORE
+						if (type != Type.CORE) {
+							continue;
+						}
+						break;
+
+					case CID_KEYED:
+						// CID-Keyed
+						if (type != Type.CID_KEYED) {
+							continue;
+						}
+						break;
+
+					case CID_IDENTITY:
+						// CID Identity
+						if (type != Type.CID_IDENTITY) {
+							continue;
+						}
+						break;
+
+					case EMBEDDED:
+						// Embedded
+						if (type != Type.EMBEDDED) {
+							continue;
+						}
+						break;
+
+					case OUTLINES:
+						// Outlines
+						continue;
+
+					default:
+						throw new IllegalStateException();
+				}
+				order = policy.getLength() - k + 1;
+				break;
+			}
+			if (order == 0) {
+				// Only the embedded form: readers do not have a document's own font installed
+				if (!this.outsidePolicy || type != Type.EMBEDDED) {
+					return -1;
+				}
+				order = 1;
+			}
+		} else {
+			order = 1;
+		}
+
+		// Select vertical/horizontal font sources according to text-orientation. mixed keeps
+		// both as candidates, with each source's canDisplay distinguishing character types.
+		Direction direction = fontStyle.getDirection();
+		if (direction != Direction.TB && fsDirection == Direction.TB) {
+			return -1;
+		}
+		if (direction == Direction.TB) {
+			if (fontStyle.getTextOrientation() == FontStyle.TextOrientation.UPRIGHT && verticalOnly
+					&& fsDirection != Direction.TB) {
+				return -1;
+			}
+			if (fontStyle.getTextOrientation() == FontStyle.TextOrientation.SIDEWAYS
+					&& fsDirection == Direction.TB) {
+				return -1;
+			}
+		}
+
+		// Prioritize exact family name matches
+		order <<= 4;
+		String fontName = FontUtils.normalizeName(sourceName);
+		if (fontName.equals(name)) {
+			order |= 1;
+		} else if (this.strictMatchName) {
+			return -1;
+		}
+
+		// Italic check has higher priority than weight
+		order <<= 4;
+		Style style = fontStyle.getStyle();
+		if (style == Style.ITALIC) {
+			if (italic) {
+				order |= 1;
+			}
+		} else if (style == Style.NORMAL) {
+			if (!italic) {
+				order |= 1;
+			}
+		}
+
+		// Weight check
+		order <<= 4;
+		Weight weight = fontStyle.getWeight();
+		int delta = Math.abs(sourceWeight.w - weight.w);
+		order |= (0xF & ((1000 - delta) / 100));
+
+		// Width class (font-stretch, 2026-08-29). Among fonts tied on italic/weight,
+		// select the closest width class. Order follows css-fonts-4 §5.2 step 1:
+		// if the requested width is normal or narrower, try all narrower widths first (nearest first), then wider widths.
+		// Reverse that order if the requested width is wider than normal. Five bits (penalty 0..16).
+		order <<= 5;
+		order |= 31 - widthPenalty(fontStyle.getWidthClass(), widthClass);
+
+		// Oblique has lower priority since it can use transformation
+		order <<= 4;
+		if (style == Style.OBLIQUE) {
+			if (italic) {
+				order |= 1;
+			}
+		}
+		return order;
 	}
 
 	/**

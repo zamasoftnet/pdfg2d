@@ -15,6 +15,10 @@ import org.junit.jupiter.api.Test;
 import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
 import net.zamasoft.pdfg2d.gc.font.FontFace;
 import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
+import net.zamasoft.pdfg2d.gc.font.FontFeatureSet;
+import net.zamasoft.pdfg2d.gc.font.FontPolicyList;
+import net.zamasoft.pdfg2d.gc.font.FontStyle;
+import net.zamasoft.pdfg2d.gc.font.FontStyleImpl;
 import net.zamasoft.zstream.resolver.cache.CachedSource;
 import net.zamasoft.zstream.resolver.protocol.file.FileSource;
 
@@ -37,6 +41,18 @@ public class BorrowedFontFileTest {
 		}
 	}
 
+	/**
+	 * Whether the face was read: a document face is read when a style first names its family, its source set or not
+	 * (2026-12-07; until then a face with its source set was read when it was added).
+	 */
+	private static boolean read(final PDFFontSourceManager manager) {
+		return manager.lookup(new FontStyleImpl(FontFamilyList.create("Borrowed"), 12, FontStyle.Style.NORMAL,
+				FontStyle.Weight.W_400, FontStyle.Direction.LTR,
+				new FontPolicyList(new FontPolicyList.FontPolicy[] { FontPolicyList.FontPolicy.EMBEDDED }),
+				FontFeatureSet.EMPTY, true, true, FontStyle.TextOrientation.MIXED,
+				net.zamasoft.pdfg2d.font.FontSource.NORMAL_WIDTH_CLASS, null)).length > 0;
+	}
+
 	private static FontFace face(final net.zamasoft.zstream.resolver.Source src) {
 		final FontFace face = new FontFace();
 		face.fontFamily = FontFamilyList.create("Borrowed");
@@ -53,7 +69,7 @@ public class BorrowedFontFileTest {
 			try {
 				manager.addFontFace(
 						face(new CachedSource(URI.create("copper-test:/font.ttf"), "font/ttf", null, upload)));
-				assertTrue(manager.lookup(null).length > 0, "the font was not read");
+				assertTrue(read(manager), "the font was not read");
 				assertFalse(parsedFontCached(upload), "the font was opened from the temporary file");
 			} finally {
 				manager.close();
@@ -76,7 +92,7 @@ public class BorrowedFontFileTest {
 			final PDFFontSourceManager manager = new PDFFontSourceManager(true);
 			try {
 				manager.addFontFace(face(new FileSource(local)));
-				assertTrue(manager.lookup(null).length > 0, "the font was not read");
+				assertTrue(read(manager), "the font was not read");
 				assertTrue(manager.uriToFile.isEmpty(), "a local font file was copied");
 				assertTrue(parsedFontCached(local), "the local font file was not opened in place");
 			} finally {

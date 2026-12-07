@@ -145,8 +145,10 @@ public class OpenTypeFontSource extends AbstractFontSource {
 		final var ttFont = this.getOpenTypeFont();
 
 		// Font metric information
+		final int checkSumAdjustment;
 		{
 			final var head = (HeadTable) ttFont.getTable(Table.HEAD);
+			checkSumAdjustment = head.checkSumAdjustment();
 			this.upm = head.getUnitsPerEm();
 			final short llx = (short) (head.getXMin() * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
 			final short lly = (short) (head.getYMin() * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
@@ -158,8 +160,8 @@ public class OpenTypeFontSource extends AbstractFontSource {
 
 		final Set<String> aliases = new TreeSet<>();
 		String fontName = null;
-		{
-			final var name = (NameTable) ttFont.getTable(Table.NAME);
+		final var name = (NameTable) ttFont.getTable(Table.NAME);
+		if (name != null) {
 			fontName = selectPostScriptName(name);
 			for (int i = 0; i < name.size(); ++i) {
 				final var record = name.get(i);
@@ -176,7 +178,10 @@ public class OpenTypeFontSource extends AbstractFontSource {
 		this.aliases = aliases.toArray(new String[0]);
 
 		if (fontName == null) {
-			throw new IOException("Font has no PostScript name: " + file);
+			// A web font may leave out its PostScript name, and browsers read it all the same (2026-12-07, the text
+			// face of aeon.co: the font was thrown away, and once a family's faces were chosen before reading, its text
+			// fell to the next family instead of another weight of the same family)
+			fontName = derivePostScriptName(name, checkSumAdjustment);
 		}
 		this.fontName = fontName;
 
@@ -267,6 +272,53 @@ public class OpenTypeFontSource extends AbstractFontSource {
 			}
 		}
 		return asciiName != null ? asciiName : fallbackName;
+	}
+
+	/**
+	 * A PostScript name for a font that has none: its full name (name ID 4), or else its family and subfamily (1 and 2)
+	 * joined by a hyphen, without the characters a PostScript name cannot have and at most 63 characters long; or else
+	 * "Font-" and the checksum adjustment of the head table in hex. The same font always gets the same name.
+	 *
+	 * @param name               the name table, or null
+	 * @param checkSumAdjustment the checksum adjustment of the head table
+	 * @return the name, never null
+	 */
+	static String derivePostScriptName(final NameTable name, final int checkSumAdjustment) {
+		String derived = postScriptSafe(name, Table.NAME_FULL_FONT_NAME);
+		if (derived.isEmpty()) {
+			final String family = postScriptSafe(name, Table.NAME_FONT_FAMILY_NAME);
+			final String subfamily = postScriptSafe(name, Table.NAME_FONT_SUBFAMILY_NAME);
+			derived = family.isEmpty() || subfamily.isEmpty() ? family : family + "-" + subfamily;
+		}
+		if (derived.isEmpty()) {
+			derived = "Font-" + String.format("%08X", checkSumAdjustment);
+		}
+		return derived.length() > 63 ? derived.substring(0, 63) : derived;
+	}
+
+	/** The first record of the name ID that keeps a character once the ones a PostScript name cannot have are dropped. */
+	private static String postScriptSafe(final NameTable name, final short nameId) {
+		if (name == null) {
+			return "";
+		}
+		for (int i = 0; i < name.size(); ++i) {
+			final var record = name.get(i);
+			final String value = record.getRecordString();
+			if (record.getNameId() != nameId || value == null) {
+				continue;
+			}
+			final var safe = new StringBuilder();
+			for (int j = 0; j < value.length(); ++j) {
+				final String c = value.substring(j, j + 1);
+				if (isSafeAsciiPostScriptName(c)) {
+					safe.append(c);
+				}
+			}
+			if (safe.length() > 0) {
+				return safe.toString();
+			}
+		}
+		return "";
 	}
 
 	private static int postScriptNamePriority(final short platformId, final short encodingId,
@@ -584,6 +636,16 @@ public class OpenTypeFontSource extends AbstractFontSource {
 	@Override
 	public short getSpaceAdvance() {
 		return this.spaceAdvance;
+	}
+
+	@Override
+	public short getCharAdvance(final int c) {
+		final int gid = this.cmap.mapCharCode(c);
+		if (gid == 0) {
+			return -1;
+		}
+		final var hmtx = (XmtxTable) this.getOpenTypeFont().getTable(Table.HMTX);
+		return (short) (hmtx.getAdvanceWidth(gid) * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
 	}
 
 	@Override

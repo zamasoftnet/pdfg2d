@@ -112,6 +112,11 @@ public class FontSourceWrapper implements FontSource {
 	}
 
 	@Override
+	public short getCharAdvance(final int c) {
+		return this.source.getCharAdvance(c);
+	}
+
+	@Override
 	public short getEmbeddingLicenseFlags() {
 		return this.source.getEmbeddingLicenseFlags();
 	}

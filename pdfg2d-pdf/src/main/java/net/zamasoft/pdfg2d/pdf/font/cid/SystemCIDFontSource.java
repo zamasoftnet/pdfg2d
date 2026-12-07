@@ -267,6 +267,15 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 		return this.spaceAdvance;
 	}
 
+	@Override
+	public synchronized short getCharAdvance(final int c) {
+		if (!this.awtFont.canDisplay(c)) {
+			return -1;
+		}
+		final GlyphVector gv = this.awtFont.createGlyphVector(this.getFontRenderContext(), Character.toChars(c));
+		return (short) gv.getGlyphMetrics(0).getAdvance();
+	}
+
 	public synchronized short getCapHeight() {
 		this.loadMetrics();
 		return this.capHeight;
