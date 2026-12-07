@@ -365,6 +365,39 @@ class SVGApiTest {
                 "Transparent SVG should avoid transparency groups for PDF 1.3 fallback output");
     }
 
+    /**
+     * A gradient or a pattern inside an element with opacity is drawn in the transparency group with the SVG bridge
+     * (2026-12-07): the plain bridge converted neither Batik's gradients nor its pattern paint, and filled them black
+     * (the highlights of the Inkscape logo).
+     */
+    @Test
+    void testGradientAndPatternInsideOpacityKeepTheirPaint() throws Exception {
+        final var svg = """
+                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+                  <defs>
+                    <linearGradient id="g" x1="0" y1="0" x2="20" y2="0" gradientUnits="userSpaceOnUse">
+                      <stop offset="0" stop-color="#00ff00"/>
+                      <stop offset="1" stop-color="#0000ff"/>
+                    </linearGradient>
+                    <pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse">
+                      <rect width="2" height="2" fill="#ff0000"/>
+                    </pattern>
+                  </defs>
+                  <rect x="0" y="0" width="20" height="20" fill="url(#g)" opacity="0.5"/>
+                  <rect x="20" y="0" width="20" height="20" fill="url(#p)" opacity="0.5"/>
+                </svg>
+                """;
+
+        final var pdf = renderSvgToPdfBytes(svg, new PDFGVTBuilder(true),
+                PDFParams.createDefault()
+                        .withVersion(PDFParams.Version.V_1_4)
+                        .withCompression(PDFParams.Compression.NONE));
+
+        assertTrue(pdf.contains("/Group"), "the elements with opacity are drawn in transparency groups");
+        assertTrue(pdf.contains("/ShadingType 2"), "the gradient inside the group is drawn as an axial shading");
+        assertTrue(pdf.contains("/PatternType 1"), "the pattern inside the group is drawn as a tiling pattern");
+    }
+
     @Test
     void testSvgFillAndStrokeOpacityAreWrittenToSeparateExtGStateEntries() throws Exception {
         final var svg = """

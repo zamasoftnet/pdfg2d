@@ -1894,12 +1894,14 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 				// Nothing is painted under a singular matrix
 			}
 		}
+		// Unclamped, as the rectangle below: under a small scale (a gradient in an SVG with a large viewBox) the page
+		// spans millions of units, and a BBox pinned to ±32767 would cut the mask short of the page
 		objectsFlow.writeName("BBox");
 		objectsFlow.startArray();
-		objectsFlow.writeReal(area.getMinX());
-		objectsFlow.writeReal(area.getMinY());
-		objectsFlow.writeReal(area.getMaxX());
-		objectsFlow.writeReal(area.getMaxY());
+		objectsFlow.writeRealExact(area.getMinX());
+		objectsFlow.writeRealExact(area.getMinY());
+		objectsFlow.writeRealExact(area.getMaxX());
+		objectsFlow.writeRealExact(area.getMaxY());
 		objectsFlow.endArray();
 		objectsFlow.lineBreak();
 		objectsFlow.writeName("Group");
@@ -1918,11 +1920,22 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		maskResources.put("Pattern", shadingPatternName, patternRef);
 		maskResources.close();
 		objectsFlow.lineBreak();
-		try (final var out = objectsFlow.startStreamFromHash(PDFFragmentOutput.Mode.ASCII)) {
-			final var content = "/Pattern cs /" + shadingPatternName + " scn\n" + (float) area.getMinX() + " "
-					+ (float) area.getMinY() + " " + (float) area.getWidth() + " " + (float) area.getHeight()
-					+ " re f\n";
-			out.write(content.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+		// Written with PDFOutput: a float concatenated into the text became "1.333723E7", which is not a PDF number
+		// (2026-12-07, the Inkscape logo on inkscape.org; MuPDF reports a syntax error in the mask's content stream)
+		try (final var out = new PDFOutput(objectsFlow.startStreamFromHash(PDFFragmentOutput.Mode.ASCII),
+				"ISO-8859-1")) {
+			out.writeName("Pattern");
+			out.writeOperator("cs");
+			out.writeName(shadingPatternName);
+			out.writeOperator("scn");
+			out.lineBreak();
+			out.writeRealExact(area.getMinX());
+			out.writeRealExact(area.getMinY());
+			out.writeRealExact(area.getWidth());
+			out.writeRealExact(area.getHeight());
+			out.writeOperator("re");
+			out.writeOperator("f");
+			out.lineBreak();
 		}
 		objectsFlow.endObject();
 

@@ -38,6 +38,18 @@ public class SVGBridgeGraphics2D extends BridgeGraphics2D {
 	}
 
 	/**
+	 * Creates a new SVG bridge graphics context with the given device configuration (a transparency group drawn
+	 * with the configuration of the context it is drawn on).
+	 *
+	 * @param gc     the underlying graphics context
+	 * @param config the device configuration
+	 * @throws GraphicsException if initialization fails
+	 */
+	SVGBridgeGraphics2D(final GC gc, final java.awt.GraphicsConfiguration config) throws GraphicsException {
+		super(gc, config);
+	}
+
+	/**
 	 * Sets the paint used for drawing operations.
 	 * 
 	 * <p>

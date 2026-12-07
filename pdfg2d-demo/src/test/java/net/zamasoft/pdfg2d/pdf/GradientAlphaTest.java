@@ -112,6 +112,39 @@ public class GradientAlphaTest {
 		}
 	}
 
+	/**
+	 * Under a small scale the mask covers the page in that space, tens of millions of units: its rectangle and
+	 * bounding box are plain numbers, not clamped (2026-12-07: the mask of the Inkscape logo had "1.333723E7", which
+	 * is not a PDF number).
+	 */
+	@Test
+	public void testMaskUnderSmallScaleWritesPlainNumbers() throws Exception {
+		final var file = TestOutputFiles.outputFile(getClass(), "alpha_gradient_small_scale.pdf");
+		try (final var g2d = new PDFGraphics2D(file, 200, 100,
+				PDFParams.createDefault().withCompression(PDFParams.Compression.NONE))) {
+			g2d.scale(1e-5, 1e-5);
+			g2d.setPaint(new LinearGradientPaint(new Point2D.Double(0, 0), new Point2D.Double(2e7, 0),
+					new float[] { 0f, 1f },
+					new Color[] { new Color(255, 0, 0, 255), new Color(255, 0, 0, 0) },
+					MultipleGradientPaint.CycleMethod.NO_CYCLE));
+			g2d.fill(new Rectangle2D.Double(0, 0, 2e7, 1e7));
+		}
+		final var raw = new String(Files.readAllBytes(file.toPath()), StandardCharsets.ISO_8859_1);
+		final var number = java.util.regex.Pattern.compile("-?\\d+(\\.\\d+)?");
+		final var rect = java.util.regex.Pattern.compile("scn\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+re\\s+f")
+				.matcher(raw);
+		assertTrue(rect.find(), "The mask fills a rectangle");
+		for (var i = 1; i <= 4; ++i) {
+			assertTrue(number.matcher(rect.group(i)).matches(), "A plain PDF number: " + rect.group(i));
+		}
+		assertTrue(Double.parseDouble(rect.group(3)) > 1e7, "The rectangle spans the page: " + rect.group(3));
+		final var bbox = java.util.regex.Pattern
+				.compile("/BBox\\s*\\[\\s*(\\S+)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*\\]").matcher(raw);
+		assertTrue(bbox.find(), "The mask group has a bounding box");
+		// Not rendered: the filled rectangle itself is a coordinate and is clamped to ±32767 (0.3pt at this scale)
+		assertTrue(Double.parseDouble(bbox.group(3)) > 1e7, "The bounding box is not clamped: " + bbox.group(3));
+	}
+
 	@Test
 	public void testPdfA2bWithAlphaGradientIsCompliant() throws Exception {
 		final var file = generate("alpha_gradient_pdfa2b.pdf",

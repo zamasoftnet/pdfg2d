@@ -117,7 +117,10 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 			final var gc2 = new PDFGC(groupImage);
 			try (final var gcState = gc2.begin()) {
 
-				final BridgeGraphics2D g2d2 = new BridgeGraphics2D(gc2, g2d.getDeviceConfiguration());
+				// The SVG bridge, as SVGImage draws with: the plain one knows neither Batik's gradient classes nor its
+				// pattern paint, and everything filled with them inside an element with opacity was painted black
+				// (2026-12-07, the Inkscape logo's highlights)
+				final BridgeGraphics2D g2d2 = new SVGBridgeGraphics2D(gc2, g2d.getDeviceConfiguration());
 				// the group draws with the hints in force (antialiasing, as SVGImage sets it, 2026-11-26)
 				g2d2.setRenderingHints(g2d.getRenderingHints());
 				// The group is drawn in the space g2d draws in now: its device pixels per unit are what g2d's transform
