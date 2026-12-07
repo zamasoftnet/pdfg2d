@@ -220,37 +220,31 @@ final class Woff2Decoder {
 		final int compositeSize = (int) r.u32();
 		final int bboxSize = (int) r.u32();
 		final int instructionSize = (int) r.u32();
-		if ((optionFlags & 1) != 0) {
-			r.u32(); // overlapSimpleBitmapSize (skip; does not affect glyph shapes).
-		}
-		int p = r.pos();
-		final Reader nContour = new Reader(glyf.data, p);
-		p += nContourSize;
-		final Reader nPoints = new Reader(glyf.data, p);
-		p += nPointsSize;
-		final Reader flagsR = new Reader(glyf.data, p);
-		p += flagSize;
-		final Reader glyphR = new Reader(glyf.data, p);
-		p += glyphSize;
-		final Reader compositeR = new Reader(glyf.data, p);
-		p += compositeSize;
-		final int bboxStart = p;
+		// 2026-12-07, round 19, epa-offices-organization-chart: all five Arabic letters
+		// became missing-glyph boxes. Bit 0 adds a bitmap AFTER the seven streams,
+		// not a size field in this header. Bound each stream before reading its data.
+		final Reader nContour = r.subReader(nContourSize);
+		final Reader nPoints = r.subReader(nPointsSize);
+		final Reader flagsR = r.subReader(flagSize);
+		final Reader glyphR = r.subReader(glyphSize);
+		final Reader compositeR = r.subReader(compositeSize);
+		final Reader bboxR = r.subReader(bboxSize);
+		final Reader instructionR = r.subReader(instructionSize);
+		final byte[] overlapBitmap = r.bytes((optionFlags & 1) != 0 ? (numGlyphs + 7) / 8 : 0);
 		// **Round the bitmap length up to a multiple of 4 bytes** (specification §5.1:
 		// `4 * ((numGlyphs + 31) / 32)`). Simply using ceil(numGlyphs/8) causes
 		// a 1-3 byte offset for some glyph counts, so **bounding box values are read
 		// at shifted byte positions**. No exception occurs; the error becomes apparent only when composite glyph
 		// component numbers are wildly wrong (CashSans-MediumItalic, exactly 1 byte with 567 glyphs).
 		final int bitmapLen = 4 * ((numGlyphs + 31) / 32);
-		final Reader bboxR = new Reader(glyf.data, bboxStart + bitmapLen);
-		p += bboxSize;
-		final Reader instructionR = new Reader(glyf.data, p);
+		final byte[] bboxBitmap = bboxR.bytes(bitmapLen);
 
 		final ByteArrayOutputStream glyfOut = new ByteArrayOutputStream(glyf.origLength);
 		final int[] offsets = new int[numGlyphs + 1];
 		for (int gid = 0; gid < numGlyphs; ++gid) {
 			offsets[gid] = glyfOut.size();
 			final int nContours = (short) nContour.u16();
-			final boolean haveBbox = (glyf.data[bboxStart + (gid >> 3)] & (0x80 >> (gid & 7))) != 0;
+			final boolean haveBbox = (bboxBitmap[gid >> 3] & (0x80 >> (gid & 7))) != 0;
 			if (nContours == 0) {
 				// Empty glyph. Has no data.
 				continue;
@@ -258,7 +252,9 @@ final class Woff2Decoder {
 			if (nContours < 0) {
 				writeComposite(glyfOut, compositeR, glyphR, instructionR, bboxR, haveBbox, file);
 			} else {
-				writeSimple(glyfOut, nContours, nPoints, flagsR, glyphR, instructionR, bboxR, haveBbox);
+				final boolean overlap = overlapBitmap.length != 0
+						&& (overlapBitmap[gid >> 3] & (0x80 >> (gid & 7))) != 0;
+				writeSimple(glyfOut, nContours, nPoints, flagsR, glyphR, instructionR, bboxR, haveBbox, overlap);
 			}
 			pad4(glyfOut);
 		}
@@ -311,7 +307,7 @@ final class Woff2Decoder {
 	/** Writes a simple glyph. */
 	private static void writeSimple(final ByteArrayOutputStream out, final int nContours, final Reader nPoints,
 			final Reader flagsR, final Reader glyphR, final Reader instructionR, final Reader bboxR,
-			final boolean haveBbox) throws IOException {
+			final boolean haveBbox, final boolean overlap) throws IOException {
 		final int[] endPts = new int[nContours];
 		int total = 0;
 		for (int i = 0; i < nContours; ++i) {
@@ -370,10 +366,10 @@ final class Woff2Decoder {
 		d.writeShort(instructionLength);
 		d.write(instructions);
 		// **Write points in a straightforward form.** Do not use short forms (X_SHORT_VECTOR or SAME);
-		// set only the on-curve bit and write coordinates as 16-bit deltas.
+		// preserve the on-curve and first-point overlap bits, and write coordinates as 16-bit deltas.
 		// This is valid under the specification and leaves less room for reconstruction errors.
 		for (int i = 0; i < total; ++i) {
-			d.writeByte(onCurve[i] ? 0x01 : 0x00);
+			d.writeByte((onCurve[i] ? 0x01 : 0x00) | (i == 0 && overlap ? 0x40 : 0));
 		}
 		int px = 0;
 		for (int i = 0; i < total; ++i) {
@@ -552,11 +548,31 @@ final class Woff2Decoder {
 		private int p;
 
 		private final int start;
+		private final int end;
 
 		Reader(final byte[] b, final int p) {
+			this(b, p, b.length);
+		}
+
+		private Reader(final byte[] b, final int p, final int end) {
 			this.b = b;
 			this.p = p;
 			this.start = p;
+			this.end = end;
+		}
+
+		/** Takes a bounded stream and advances past it without copying its bytes. */
+		Reader subReader(final int n) throws IOException {
+			this.require(n);
+			final Reader r = new Reader(this.b, this.p, this.p + n);
+			this.p += n;
+			return r;
+		}
+
+		private void require(final int n) throws IOException {
+			if (n < 0 || n > this.end - this.p) {
+				throw new IOException("Unexpected end of WOFF2 data");
+			}
 		}
 
 		/** Number of bytes read since the position at construction. */
@@ -568,14 +584,13 @@ final class Woff2Decoder {
 			return this.p;
 		}
 
-		void skip(final int n) {
+		void skip(final int n) throws IOException {
+			this.require(n);
 			this.p += n;
 		}
 
 		int u8() throws IOException {
-			if (this.p >= this.b.length) {
-				throw new IOException("Unexpected end of WOFF2 data");
-			}
+			this.require(1);
 			return this.b[this.p++] & 0xff;
 		}
 
@@ -588,16 +603,17 @@ final class Woff2Decoder {
 		}
 
 		byte[] bytes(final int n) throws IOException {
-			if (this.p + n > this.b.length) {
-				throw new IOException("Unexpected end of WOFF2 data");
-			}
+			this.require(n);
 			final byte[] r = new byte[n];
 			System.arraycopy(this.b, this.p, r, 0, n);
 			this.p += n;
 			return r;
 		}
 
-		byte[] slice(final int from, final int n) {
+		byte[] slice(final int from, final int n) throws IOException {
+			if (from < this.start || from > this.end || n < 0 || n > this.end - from) {
+				throw new IOException("Unexpected end of WOFF2 data");
+			}
 			final byte[] r = new byte[n];
 			System.arraycopy(this.b, from, r, 0, n);
 			return r;

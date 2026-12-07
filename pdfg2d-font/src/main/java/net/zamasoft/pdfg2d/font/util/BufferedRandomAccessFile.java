@@ -178,21 +178,20 @@ public class BufferedRandomAccessFile extends RandomAccessFile {
 	 */
 	@Override
 	public int read(final byte[] b, final int off, final int len) throws IOException {
-		int leftover = this.bufend - this.bufpos;
-		if (len <= leftover) {
-			System.arraycopy(this.buffer, this.bufpos, b, off, len);
-			this.bufpos += len;
-			return len;
-		}
-		System.arraycopy(this.buffer, this.bufpos, b, off, leftover);
-		this.bufpos += leftover;
-		if (fillBuffer() > 0) {
-			final int bytesRead = read(b, off + leftover, len - leftover);
-			if (bytesRead > 0) {
-				leftover += bytesRead;
+		// A loop, one buffer at a time: it recursed once per buffer, and reading a whole WOFF2 file of a few MB
+		// (Woff2Decoder.extract) went 10,000 frames deep and overflowed the stack (2026-12-07, round 19,
+		// epa-offices-organization-chart: the conversion failed).
+		int done = 0;
+		while (done < len) {
+			if (this.bufpos >= this.bufend && this.fillBuffer() <= 0) {
+				break;
 			}
+			final int n = Math.min(this.bufend - this.bufpos, len - done);
+			System.arraycopy(this.buffer, this.bufpos, b, off + done, n);
+			this.bufpos += n;
+			done += n;
 		}
-		return leftover > 0 ? leftover : -1;
+		return done > 0 || len == 0 ? done : -1;
 	}
 
 	/**
