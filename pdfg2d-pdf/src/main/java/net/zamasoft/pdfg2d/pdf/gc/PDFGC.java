@@ -172,6 +172,9 @@ public class PDFGC implements GC, Closeable {
 
 	/**
 	 * Snapshot of the graphics state for gsave/grestore operations.
+	 * The transform is copied on save and on restore, so resetState can restore this snapshot again
+	 * (2026-12-08, round 20, Gradle Java platform compatibility: the elephant disappeared
+	 * while the black lettering remained after repeated SVG sibling transforms).
 	 */
 	record GraphicsState(
 			XGraphicsState gstate,
@@ -224,7 +227,7 @@ public class PDFGC implements GC, Closeable {
 			gc.fillAlpha = this.fillAlpha;
 			gc.strokeOverprint = this.strokeOverprint;
 			gc.fillOverprint = this.fillOverprint;
-			gc.actualTransform = this.actualTransform;
+			gc.actualTransform = this.actualTransform != null ? new AffineTransform(this.actualTransform) : null;
 			gc.blendMode = this.blendMode;
 		}
 
