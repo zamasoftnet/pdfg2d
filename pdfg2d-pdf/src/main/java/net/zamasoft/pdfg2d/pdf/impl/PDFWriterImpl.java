@@ -1263,10 +1263,13 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 			flatMatrix[0] = 1.0; // scx
 			flatMatrix[3] = 1.0; // scy
 		}
-		objectsFlow.writeReal(flatMatrix[0]); // scx
-		objectsFlow.writeReal(flatMatrix[1]); // shy
-		objectsFlow.writeReal(flatMatrix[2]); // shx
-		objectsFlow.writeReal(flatMatrix[3]); // scy
+		// The scale and shear at the precision of a cm coefficient: rounded to 2 places, 0.625 became 0.63 and the
+		// tiles drifted from their phase (2026-12-08, real-site round 22, extension.unh.edu: a repeated SVG icon
+		// showed the lower half of one tile above a whole one)
+		objectsFlow.writeRealCoefficient(flatMatrix[0]); // scx
+		objectsFlow.writeRealCoefficient(flatMatrix[1]); // shy
+		objectsFlow.writeRealCoefficient(flatMatrix[2]); // shx
+		objectsFlow.writeRealCoefficient(flatMatrix[3]); // scy
 		objectsFlow.writeReal(flatMatrix[4]); // tx
 		// ty: pattern space is anchored at the page's bottom-left while user
 		// space is top-left, so the Y translation is mirrored. The extra
@@ -1328,10 +1331,13 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		transform.preConcatenate(new AffineTransform(1, 0, 0, -1, 0, pageHeight));
 		final var flatMatrix = new double[6];
 		transform.getMatrix(flatMatrix);
-		objectsFlow.writeReal(flatMatrix[0]); // scx
-		objectsFlow.writeReal(flatMatrix[1]); // shy
-		objectsFlow.writeReal(flatMatrix[2]); // shx
-		objectsFlow.writeReal(flatMatrix[3]); // scy
+		// The scale and shear at the precision of a cm coefficient: rounded to 2 places, 0.625 became 0.63 and the
+		// tiles drifted from their phase (2026-12-08, real-site round 22, extension.unh.edu: a repeated SVG icon
+		// showed the lower half of one tile above a whole one)
+		objectsFlow.writeRealCoefficient(flatMatrix[0]); // scx
+		objectsFlow.writeRealCoefficient(flatMatrix[1]); // shy
+		objectsFlow.writeRealCoefficient(flatMatrix[2]); // shx
+		objectsFlow.writeRealCoefficient(flatMatrix[3]); // scy
 		objectsFlow.writeReal(flatMatrix[4]); // tx
 		objectsFlow.writeReal(flatMatrix[5]); // ty
 		objectsFlow.endArray();

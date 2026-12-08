@@ -55,4 +55,15 @@ public class TilingPatternMatrixTest {
 		// at scale 0.7: 300 % 0.7 = 0.4
 		assertEquals(-15 + 300 % 0.7, matrix(new AffineTransform(0.7, 0, 0, 0.7, 20, 15))[5], 1e-3);
 	}
+
+	/**
+	 * The scale is not rounded to 2 places (2026-12-08, real-site round 22, extension.unh.edu: 0.625 was written 0.63
+	 * and a repeated SVG icon drifted from its phase by a third of a tile).
+	 */
+	@Test
+	public void testScaleKeepsItsPrecision() throws Exception {
+		final double[] m = matrix(new AffineTransform(0.625, 0, 0, 0.625, 20, 15));
+		assertEquals(0.625, m[0], 1e-6);
+		assertEquals(0.625, m[3], 1e-6);
+	}
 }
