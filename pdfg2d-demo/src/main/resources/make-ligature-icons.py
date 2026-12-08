@@ -59,3 +59,22 @@ feature rlig {
 } rlig;
 """)
 fb.save("ligature-icons.ttf")
+
+# The same font with every GSUB lookup wrapped in an extension lookup (type 7), as Material Symbols ships
+# its rlig ligatures (2026-12-08, real-site round 21).
+from fontTools.ttLib.tables import otTables as ot
+
+ext = fb.font
+ext["name"].setName("LigatureIconsExt", 1, 3, 1, 0x409)
+ext["name"].setName("LigatureIconsExt-Regular", 6, 3, 1, 0x409)
+for lookup in ext["GSUB"].table.LookupList.Lookup:
+    wrapped = []
+    for sub in lookup.SubTable:
+        e = ot.ExtensionSubst()
+        e.Format = 1
+        e.ExtensionLookupType = lookup.LookupType
+        e.ExtSubTable = sub
+        wrapped.append(e)
+    lookup.SubTable = wrapped
+    lookup.LookupType = 7
+ext.save("ligature-icons-ext.ttf")

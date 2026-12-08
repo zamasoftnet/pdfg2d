@@ -42,9 +42,13 @@ public class IconFontLigatureTest {
 	}
 
 	private static List<Glyph> shape(final String s) throws Exception {
+		return shape("ligature-icons.ttf", s);
+	}
+
+	private static List<Glyph> shape(final String file, final String s) throws Exception {
 		final var fsm = new PDFFontSourceManager();
 		final var face = new FontFace();
-		face.src = new FileSource(DemoUtils.getResourceFile("ligature-icons.ttf"));
+		face.src = new FileSource(DemoUtils.getResourceFile(file));
 		face.fontFamily = FontFamilyList.create("LigatureIcons");
 		fsm.addFontFace(face);
 		final FontManager fontManager = new PDFWriterImpl(new StreamFragmentedOutput(new ByteArrayOutputStream()),
@@ -110,6 +114,18 @@ public class IconFontLigatureTest {
 	public void ligaturesSideBySide() throws Exception {
 		final var glyphs = shape("abcbd");
 		assertEquals(List.of(new Glyph(ICONS, 3), new Glyph(ICONS, 2)), glyphs);
+	}
+
+	/**
+	 * The same ligatures in an extension lookup (GSUB type 7), as Material Symbols has them (2026-12-08, real-site
+	 * round 21: ap-siken.com's note_alt and calculate were printed as names).
+	 */
+	@Test
+	public void requiredLigaturesInAnExtensionLookup() throws Exception {
+		final var glyphs = shape("ligature-icons-ext.ttf", "abcbd");
+		assertEquals(2, glyphs.size(), glyphs::toString);
+		assertEquals(3, glyphs.get(0).chars());
+		assertEquals(2, glyphs.get(1).chars());
 	}
 
 	@Test

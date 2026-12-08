@@ -16,6 +16,7 @@ import java.io.RandomAccessFile;
  * <ul>
  *   <li>Type 1 – Single substitution (one glyph → one glyph)</li>
  *   <li>Type 4 – Ligature substitution (multiple glyphs → one glyph)</li>
+ *   <li>Type 7 – Extension substitution, when it wraps type 1 or 4</li>
  * </ul>
  * </p>
  *
@@ -48,13 +49,7 @@ public record GsubTable(ScriptList scriptList, FeatureList featureList, LookupLi
 			final int lookupListOffset = raf.readUnsignedShort();
 
 			// We need a temporary factory to read the lookup list
-			final LookupSubtableFactory factory = (type, subRaf, offset1) -> {
-				return switch (type) {
-					case 1 -> SingleSubst.read(subRaf, offset1);
-					case 4 -> LigatureSubst.read(subRaf, offset1);
-					default -> null;
-				};
-			};
+			final LookupSubtableFactory factory = GsubTable::readSubtable;
 
 			// Script List
 			final ScriptList scriptList = new ScriptList(raf, de.offset() + scriptListOffset);
@@ -72,9 +67,10 @@ public record GsubTable(ScriptList scriptList, FeatureList featureList, LookupLi
 	/**
 	 * Reads a lookup subtable of the given GSUB lookup type. Only type 1 (single
 	 * substitution: one glyph to one glyph) and type 4 (ligature substitution:
-	 * several glyphs to one glyph) are read; the other types (2 multiple,
-	 * 3 alternate, 5 context, 6 chaining context, 7 extension and 8 reverse
-	 * chaining single substitution) return {@code null}.
+	 * several glyphs to one glyph) are read, also when a type 7 extension
+	 * subtable wraps them; the other types (2 multiple, 3 alternate, 5 context,
+	 * 6 chaining context and 8 reverse chaining single substitution) return
+	 * {@code null}.
 	 *
 	 * @param type   the lookup type
 	 * @param raf    the font file
@@ -84,9 +80,34 @@ public record GsubTable(ScriptList scriptList, FeatureList featureList, LookupLi
 	 */
 	@Override
 	public LookupSubtable read(final int type, final RandomAccessFile raf, final int offset) throws IOException {
+		return readSubtable(type, raf, offset);
+	}
+
+	/**
+	 * Reads one subtable. A type 7 extension subtable (format 1: format, the wrapped lookup type, and a 32-bit
+	 * offset from the extension subtable) is followed to the subtable it wraps (2026-12-08, round 21: Material
+	 * Symbols puts its rlig ligatures in an extension lookup, and the icon names were printed as text).
+	 */
+	private static LookupSubtable readSubtable(final int type, final RandomAccessFile raf, final int offset)
+			throws IOException {
 		return switch (type) {
 			case 1 -> SingleSubst.read(raf, offset);
 			case 4 -> LigatureSubst.read(raf, offset);
+			case 7 -> {
+				final int extensionType;
+				final long extensionOffset;
+				synchronized (raf) {
+					raf.seek(offset);
+					if (raf.readUnsignedShort() != 1) {
+						yield null;
+					}
+					extensionType = raf.readUnsignedShort();
+					extensionOffset = raf.readInt() & 0xFFFFFFFFL;
+				}
+				// An extension never wraps another extension (OpenType GSUB, Extension Substitution).
+				yield extensionType == 7 || offset + extensionOffset > Integer.MAX_VALUE ? null
+						: readSubtable(extensionType, raf, (int) (offset + extensionOffset));
+			}
 			default -> null;
 		};
 	}
