@@ -590,7 +590,7 @@ public class PDFGC implements GC, Closeable {
 		}
 		RasterEffects.premultiply(planes);
 		if (blurSigma > 0) {
-			RasterEffects.gaussianBlur(planes, width, height, blurSigma);
+			RasterEffects.filterBlur(planes, width, height, blurSigma);
 		}
 		if (shadow != null) {
 			final Color color = shadow.color();

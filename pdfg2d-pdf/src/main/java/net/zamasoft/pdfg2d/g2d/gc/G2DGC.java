@@ -499,7 +499,7 @@ public class G2DGC implements GC {
 		}
 		RasterEffects.premultiply(planes);
 		if (blurSigma > 0) {
-			RasterEffects.gaussianBlur(planes, w, h, blurSigma);
+			RasterEffects.filterBlur(planes, w, h, blurSigma);
 		}
 		if (shadow != null) {
 			final Color c = shadow.color();

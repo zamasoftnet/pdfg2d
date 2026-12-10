@@ -97,6 +97,92 @@ public final class RasterEffects {
 	}
 
 	/**
+	 * From this σ (device pixels) on, {@link #filterBlur(float[], int, int, double)} uses three box blurs. Below it
+	 * the exact kernel is short enough.
+	 */
+	public static final double BOX_BLUR_SIGMA = 8;
+
+	/** Blurs all four planes of a filter layer as {@link #filterBlur(float[], int, int, double)} does. */
+	public static void filterBlur(final float[][] planes, final int w, final int h, final double sigma) {
+		for (final float[] plane : planes) {
+			filterBlur(plane, w, h, sigma);
+		}
+	}
+
+	/**
+	 * Gaussian blur for the layers of filter: blur() and drop-shadow(). From {@link #BOX_BLUR_SIGMA} on it is
+	 * approximated by three successive box blurs, as SVG 1.1 feGaussianBlur allows, so the cost does not grow with σ
+	 * (2026-12-10, real-site round 37, cybozu.com terms: 30 boxes with a blur(20px) pseudo-element took about 20
+	 * seconds a page with the exact kernel of 375 pixels, and the 40-page document was stopped after 10 minutes).
+	 * Values outside the plane are 0, as in {@link #gaussianBlur(float[], int, int, double)}.
+	 *
+	 * @param plane w*h values; modified in place
+	 */
+	public static void filterBlur(final float[] plane, final int w, final int h, final double sigma) {
+		if (!(sigma >= BOX_BLUR_SIGMA)) {
+			gaussianBlur(plane, w, h, sigma);
+			return;
+		}
+		if (w <= 0 || h <= 0) {
+			return;
+		}
+		// SVG 1.1 15.17: d = floor(s * 3 * sqrt(2 * pi) / 4 + 0.5); an odd d gives three centered boxes of d, an even
+		// d two boxes of d centered between pixels (left, then right) and a centered one of d + 1
+		final int d = (int) Math.floor(sigma * 3 * Math.sqrt(2 * Math.PI) / 4 + 0.5);
+		final int half = d / 2;
+		final int[][] spans = (d & 1) == 1 ? new int[][] { { half, half }, { half, half }, { half, half } }
+				: new int[][] { { half, half - 1 }, { half - 1, half }, { half, half } };
+		// Each line is blurred with zeros around it as far as the three boxes reach, and the middle taken: cut at the
+		// edge after every box, what a box spread out and the next brought back was lost, and a shadow of a thin plane
+		// came out 18 times too faint (codex review, 2026-12-10). The blur is separable, so cutting the rows before the
+		// columns loses nothing.
+		final int halo = 3 * (half + 1);
+		final float[] a = new float[Math.max(w, h) + 2 * halo], b = new float[a.length];
+		for (int y = 0; y < h; ++y) {
+			java.util.Arrays.fill(a, 0, w + 2 * halo, 0f);
+			System.arraycopy(plane, y * w, a, halo, w);
+			final float[] r = boxBlurLine(a, b, w + 2 * halo, spans);
+			System.arraycopy(r, halo, plane, y * w, w);
+		}
+		for (int x = 0; x < w; ++x) {
+			java.util.Arrays.fill(a, 0, h + 2 * halo, 0f);
+			for (int y = 0; y < h; ++y) {
+				a[halo + y] = plane[y * w + x];
+			}
+			final float[] r = boxBlurLine(a, b, h + 2 * halo, spans);
+			for (int y = 0; y < h; ++y) {
+				plane[y * w + x] = r[halo + y];
+			}
+		}
+	}
+
+	/** Applies the boxes {before, after} to the first n values of a, using b; returns the array holding the result. */
+	private static float[] boxBlurLine(float[] a, float[] b, final int n, final int[][] spans) {
+		for (final int[] span : spans) {
+			final int before = span[0], after = span[1];
+			final double inv = 1.0 / (before + after + 1);
+			double sum = 0;
+			for (int i = 0; i <= after && i < n; ++i) {
+				sum += a[i];
+			}
+			for (int x = 0; x < n; ++x) {
+				b[x] = (float) Math.max(0, sum * inv);
+				final int in = x + 1 + after, out = x - before;
+				if (in < n) {
+					sum += a[in];
+				}
+				if (out >= 0) {
+					sum -= a[out];
+				}
+			}
+			final float[] t = a;
+			a = b;
+			b = t;
+		}
+		return a;
+	}
+
+	/**
 	 * Expands a TYPE_INT_ARGB / TYPE_INT_ARGB_PRE image into planes.
 	 * Planes remain premultiplied if the image is premultiplied, otherwise non-premultiplied.
 	 */
@@ -365,7 +451,7 @@ public final class RasterEffects {
 	public static float[][] dropShadow(final float[][] p, final int w, final int h, final double dx,
 			final double dy, final double sigma, final float[] rgba) {
 		final float[] sa = shift(p[0], w, h, dx, dy);
-		gaussianBlur(sa, w, h, sigma);
+		filterBlur(sa, w, h, sigma);
 		final float[][] out = new float[4][w * h];
 		final float ca = rgba[3];
 		final float[] cc = { rgba[0] * ca, rgba[1] * ca, rgba[2] * ca };
