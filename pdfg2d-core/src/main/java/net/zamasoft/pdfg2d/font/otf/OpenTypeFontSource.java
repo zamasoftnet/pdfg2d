@@ -58,6 +58,43 @@ public class OpenTypeFontSource extends AbstractFontSource {
 	 */
 	protected static final Map<String, java.lang.ref.SoftReference<FontFile>> fileToFont = new java.util.HashMap<>();
 
+	static {
+		// Close the fonts still open when the process ends, so that deleteOnExit can delete their temporary files
+		// (2026-12-12). Windows does not delete a file that is open: the static instances of the variable fonts of a
+		// font directory and the WOFF/WOFF2 extractions of local @font-face files stayed in the temporary directory
+		// after every command-line run, 45GB in two days of runs over books. The deleteOnExit hook runs after the
+		// application's hooks. Same as the emoji archive (EmojiFontSource).
+		try {
+			Runtime.getRuntime().addShutdownHook(new Thread(OpenTypeFontSource::closeAll, "pdfg2d-font-close"));
+		} catch (final IllegalStateException e) {
+			// First loaded while the process is already ending: nothing is left to close, and the class must still load
+		}
+	}
+
+	/**
+	 * Closes every font of the cache and forgets it; a WOFF/WOFF2 font deletes its extraction as it closes. Only for
+	 * the end of the process: a font closed here fails anyone still drawing with it.
+	 */
+	static void closeAll() {
+		final java.util.List<FontFile> open = new java.util.ArrayList<>();
+		synchronized (fileToFont) {
+			for (final var ref : fileToFont.values()) {
+				final FontFile fontFile = ref.get();
+				if (fontFile != null) {
+					open.add(fontFile);
+				}
+			}
+			fileToFont.clear();
+		}
+		for (final FontFile fontFile : open) {
+			try {
+				fontFile.close();
+			} catch (final RuntimeException e) {
+				// The process is ending: a font that does not close only keeps its file
+			}
+		}
+	}
+
 	/**
 	 * How long a font file's last-modified time read from the disk is trusted (2026-10-08).
 	 *
