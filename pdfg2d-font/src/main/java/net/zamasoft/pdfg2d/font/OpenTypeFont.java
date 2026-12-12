@@ -89,61 +89,69 @@ public class OpenTypeFont implements AutoCloseable {
 	public OpenTypeFont(final RandomAccessFile raf, final Runnable onClose) throws IOException {
 		this.raf = raf;
 		this.cleanable = cleaner.register(this, new ResourceReleaser(this.raf, onClose));
-		this.tableDirectory = new TableDirectory(raf);
-		this.tables = new Table[this.tableDirectory.getNumTables()];
+		// A font that fails to read is never returned, so nothing else would close its file (2026-12-12). The file stayed
+		// open until a garbage collection, and Windows does not delete an open file: a font face whose URL answered 403
+		// or 429 with an HTML body, or a broken font in an EPUB, stayed in the temporary directory after every run.
+		try {
+			this.tableDirectory = new TableDirectory(raf);
+			this.tables = new Table[this.tableDirectory.getNumTables()];
 
-		// Get references to commonly used tables
-		this.head = (HeadTable) this.getTable(Table.HEAD);
-		this.hhea = (HheaTable) this.getTable(Table.HHEA);
-		this.maxp = (MaxpTable) this.getTable(Table.MAXP);
+			// Get references to commonly used tables
+			this.head = (HeadTable) this.getTable(Table.HEAD);
+			this.hhea = (HheaTable) this.getTable(Table.HHEA);
+			this.maxp = (MaxpTable) this.getTable(Table.MAXP);
 
-		if (this.hhea != null && this.maxp != null) {
-			final DirectoryEntry entry = this.tableDirectory.getEntryByTag(Table.HMTX);
-			if (entry != null) {
-				this.hmtx = HmtxTable.read(entry, raf, this.hhea.getNumberOfHMetrics(),
-						this.maxp.getNumGlyphs() - this.hhea.getNumberOfHMetrics());
+			if (this.hhea != null && this.maxp != null) {
+				final DirectoryEntry entry = this.tableDirectory.getEntryByTag(Table.HMTX);
+				if (entry != null) {
+					this.hmtx = HmtxTable.read(entry, raf, this.hhea.getNumberOfHMetrics(),
+							this.maxp.getNumGlyphs() - this.hhea.getNumberOfHMetrics());
+				} else {
+					this.hmtx = null;
+				}
 			} else {
 				this.hmtx = null;
 			}
-		} else {
-			this.hmtx = null;
-		}
-		LOG.fine("Reading head, hhea, hmtx table");
+			LOG.fine("Reading head, hhea, hmtx table");
 
-		this.vhea = (VheaTable) this.getTable(Table.VHEA);
-		if (this.vhea != null && this.maxp != null) {
-			final DirectoryEntry entry = this.tableDirectory.getEntryByTag(Table.VMTX);
-			if (entry != null) {
-				this.vmtx = VmtxTable.read(entry, raf, this.vhea.getNumberOfHMetrics(),
-						this.maxp.getNumGlyphs() - this.vhea.getNumberOfHMetrics());
+			this.vhea = (VheaTable) this.getTable(Table.VHEA);
+			if (this.vhea != null && this.maxp != null) {
+				final DirectoryEntry entry = this.tableDirectory.getEntryByTag(Table.VMTX);
+				if (entry != null) {
+					this.vmtx = VmtxTable.read(entry, raf, this.vhea.getNumberOfHMetrics(),
+							this.maxp.getNumGlyphs() - this.vhea.getNumberOfHMetrics());
+				} else {
+					this.vmtx = null;
+				}
 			} else {
 				this.vmtx = null;
 			}
-		} else {
-			this.vmtx = null;
-		}
 
-		final DirectoryEntry glyfEntry = this.tableDirectory.getEntryByTag(Table.GLYF);
-		if (glyfEntry != null) {
-			// TrueType
-			final DirectoryEntry locaEntry = this.tableDirectory.getEntryByTag(Table.LOCA);
-			if (locaEntry != null) {
-				this.loca = LocaTable.read(locaEntry, raf, this.maxp.getNumGlyphs(),
-						this.head.getIndexToLocFormat() == 0);
-				this.glyf = new GlyfTable(glyfEntry, this.loca, raf);
+			final DirectoryEntry glyfEntry = this.tableDirectory.getEntryByTag(Table.GLYF);
+			if (glyfEntry != null) {
+				// TrueType
+				final DirectoryEntry locaEntry = this.tableDirectory.getEntryByTag(Table.LOCA);
+				if (locaEntry != null) {
+					this.loca = LocaTable.read(locaEntry, raf, this.maxp.getNumGlyphs(),
+							this.head.getIndexToLocFormat() == 0);
+					this.glyf = new GlyfTable(glyfEntry, this.loca, raf);
+				} else {
+					throw new IOException("Missing loca table for TrueType font.");
+				}
+				this.glyphList = new TrueTypeGlyphList(this.glyf, this.head, this.maxp);
 			} else {
-				throw new IOException("Missing loca table for TrueType font.");
+				this.loca = null;
+				this.glyf = null;
+				final CFFTable cff = (CFFTable) this.getTable(Table.CFF);
+				if (cff != null) {
+					this.glyphList = new CFFGlyphList(cff, this.head, this.maxp);
+				} else {
+					throw new IOException("Unsupported font file format.");
+				}
 			}
-			this.glyphList = new TrueTypeGlyphList(this.glyf, this.head, this.maxp);
-		} else {
-			this.loca = null;
-			this.glyf = null;
-			final CFFTable cff = (CFFTable) this.getTable(Table.CFF);
-			if (cff != null) {
-				this.glyphList = new CFFGlyphList(cff, this.head, this.maxp);
-			} else {
-				throw new IOException("Unsupported font file format.");
-			}
+		} catch (final IOException | RuntimeException | Error e) {
+			this.cleanable.clean();
+			throw e;
 		}
 	}
 
