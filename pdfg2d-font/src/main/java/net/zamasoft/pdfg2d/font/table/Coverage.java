@@ -37,6 +37,10 @@ public interface Coverage extends Serializable {
 		} else if (format == 2) {
 			return CoverageFormat2.read(raf);
 		}
-		return null;
+		// A coverage of another format (a broken font) covers no glyph, so that the lookup does nothing (2026-12-14,
+		// measured round 5 of COPPER 4, sun.com: a web font's ligature subtable had none, and the null stopped the whole
+		// conversion with a NullPointerException in OpenTypeFont.buildLigatures; the pair, single positioning and
+		// single substitution subtables read their coverage the same way).
+		return new CoverageFormat1(new int[0], true);
 	}
 }
