@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.font;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,5 +35,19 @@ public class OpenTypeFontFailedReadTest {
 		assertThrows(IOException.class, () -> new OpenTypeFont(raf, () -> released.set(true)));
 		assertFalse(raf.getFD().valid());
 		assertTrue(released.get());
+	}
+
+	/** A release that fails is added to the read error, which stays the one thrown (2026-12-12, codex's review). */
+	@Test
+	public void aFailingReleaseKeepsTheReadError(@TempDir final Path dir) throws Exception {
+		final File file = dir.resolve("copper-font-face.font").toFile();
+		Files.writeString(file.toPath(), "Too Many Requests", StandardCharsets.ISO_8859_1);
+		final RandomAccessFile raf = new RandomAccessFile(file, "r");
+		final IOException e = assertThrows(IOException.class, () -> new OpenTypeFont(raf, () -> {
+			throw new IllegalStateException("release");
+		}));
+		assertEquals(1, e.getSuppressed().length);
+		assertEquals("release", e.getSuppressed()[0].getMessage());
+		assertFalse(raf.getFD().valid());
 	}
 }

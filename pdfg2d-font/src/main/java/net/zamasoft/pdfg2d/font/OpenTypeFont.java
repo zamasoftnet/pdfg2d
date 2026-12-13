@@ -150,7 +150,12 @@ public class OpenTypeFont implements AutoCloseable {
 				}
 			}
 		} catch (final IOException | RuntimeException | Error e) {
-			this.cleanable.clean();
+			try {
+				this.cleanable.clean();
+			} catch (final RuntimeException | Error release) {
+				// Keep why the font did not read
+				e.addSuppressed(release);
+			}
 			throw e;
 		}
 	}

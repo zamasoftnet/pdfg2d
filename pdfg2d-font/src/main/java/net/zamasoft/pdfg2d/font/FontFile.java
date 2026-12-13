@@ -321,10 +321,19 @@ public class FontFile implements AutoCloseable {
 	public synchronized OpenTypeFont getFont(final int i) throws IOException {
 		if (this.fonts[i] == null) {
 			final RandomAccessFile fontRaf = new BufferedRandomAccessFile(this.file, "r");
-			fontRaf.seek(this.offsets[i]);
+			try {
+				fontRaf.seek(this.offsets[i]);
+			} catch (final IOException | RuntimeException e) {
+				// A broken collection (a negative offset) fails before the font owns the file (2026-12-12)
+				fontRaf.close();
+				throw e;
+			}
 			if (this.woff) {
+				// The release holds the extraction, not this object (2026-12-12): holding this, it kept the font
+				// reachable through fonts[], so the Cleaner never closed a font nobody closed and its file stayed.
+				final File extracted = this.file;
 				this.fonts[i] = new OpenTypeFont(fontRaf, () -> {
-					if (!this.file.delete()) {
+					if (!extracted.delete()) {
 						// ignore
 					}
 				});
