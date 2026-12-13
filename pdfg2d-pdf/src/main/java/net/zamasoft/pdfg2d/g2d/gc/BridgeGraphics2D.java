@@ -461,6 +461,21 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	private static final int REPORTED = 32;
 
+	/**
+	 * The clip of the drawing in the current user space, without the {@link #rasterBounds} {@link #getClip()} reports in
+	 * it, or null for none (2026-12-12): what a transparency group may leave out.
+	 */
+	public Shape getDrawingClip() {
+		if (this.clip == null) {
+			return null;
+		}
+		try {
+			return this.transform.createInverse().createTransformedShape(this.clip);
+		} catch (NoninvertibleTransformException e) {
+			return null;
+		}
+	}
+
 	public Shape getClip() {
 		Shape clip = this.clip;
 		if (this.rasterBounds != null) {

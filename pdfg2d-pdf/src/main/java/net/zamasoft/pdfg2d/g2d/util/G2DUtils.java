@@ -13,6 +13,8 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.WritableRaster;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashMap;
@@ -22,6 +24,7 @@ import java.util.logging.Logger;
 
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 import net.zamasoft.pdfg2d.g2d.gc.G2DGC;
 import net.zamasoft.pdfg2d.g2d.image.RasterImageImpl;
@@ -594,6 +597,12 @@ public final class G2DUtils {
 
 					reader.setInput(imageIn);
 					buffer = reader.read(0);
+					if (buffer.getHeight() <= 4 && "gif".equalsIgnoreCase(reader.getFormatName())) {
+						final BufferedImage rows = readShortInterlacedGif(reader, imageIn);
+						if (rows != null) {
+							buffer = rows;
+						}
+					}
 				} catch (VirtualMachineError e1) {
 					throw e1;
 				} catch (Throwable e1) {
@@ -628,6 +637,60 @@ public final class G2DUtils {
 			return buffer;
 		} finally {
 			reader.dispose();
+		}
+	}
+
+	/**
+	 * Decodes the first frame of an interlaced GIF of up to 4 rows in stored order and puts each row where the four
+	 * passes of the interlace place it, or returns null when the GIF is not interlaced or cannot be read so
+	 * (2026-12-12, www.jsnfs.or.jp: the repeat-y background of its text column, 857 x 4 pixels, drew a red line every 3pt
+	 * across the text and the menu). The JDK reader steps over one empty pass only: the second starts at row 4, past such
+	 * an image, and took the row of the third, so the rows came out of order and the last stayed at palette index 0.
+	 */
+	static BufferedImage readShortInterlacedGif(final ImageReader reader, final ImageInputStream imageIn) {
+		try {
+			imageIn.seek(0);
+			final ByteArrayOutputStream out = new ByteArrayOutputStream();
+			final byte[] buff = new byte[8192];
+			for (int len = imageIn.read(buff); len != -1; len = imageIn.read(buff)) {
+				out.write(buff, 0, len);
+			}
+			final byte[] gif = out.toByteArray();
+			// The header and the logical screen descriptor, then the global color table
+			int pos = 13;
+			if ((gif[10] & 0x80) != 0) {
+				pos += 3 << ((gif[10] & 7) + 1);
+			}
+			// The extensions before the first image descriptor: an introducer, a label and data sub-blocks
+			while ((gif[pos] & 0xff) == 0x21) {
+				pos += 2;
+				for (int length; (length = gif[pos] & 0xff) != 0;) {
+					pos += length + 1;
+				}
+				++pos;
+			}
+			// The packed field of the image descriptor, its interlace flag
+			if ((gif[pos] & 0xff) != 0x2c || (gif[pos + 9] & 0x40) == 0) {
+				return null;
+			}
+			gif[pos + 9] &= ~0x40;
+			reader.setInput(new MemoryCacheImageInputStream(new ByteArrayInputStream(gif)));
+			final BufferedImage stored = reader.read(0);
+			final WritableRaster rows = stored.getRaster().createCompatibleWritableRaster();
+			final int[] starts = { 0, 4, 2, 1 }, steps = { 8, 8, 4, 2 };
+			Object row = null;
+			for (int pass = 0, from = 0; pass < starts.length; ++pass) {
+				for (int y = starts[pass]; y < stored.getHeight(); y += steps[pass]) {
+					row = stored.getRaster().getDataElements(0, from++, stored.getWidth(), 1, row);
+					rows.setDataElements(0, y, stored.getWidth(), 1, row);
+				}
+			}
+			return new BufferedImage(stored.getColorModel(), rows, stored.isAlphaPremultiplied(), null);
+		} catch (VirtualMachineError e) {
+			throw e;
+		} catch (Throwable e) {
+			LOGGER.log(Level.FINE, "readShortInterlacedGif", e);
+			return null;
 		}
 	}
 

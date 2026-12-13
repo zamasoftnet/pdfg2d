@@ -1,7 +1,9 @@
 package net.zamasoft.pdfg2d.svg;
 
 import java.awt.Graphics2D;
+import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 
 import org.apache.batik.gvt.GraphicsNode;
@@ -111,8 +113,21 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 	 */
 	private void renderWithTransparencyGroup(final Graphics2D g2d,
 			final PDFGraphicsOutput pdfOutput, final GC gc) throws IOException {
+		// The group spans where the node paints, in the node's own space (2026-12-12, the Anatomy figure of
+		// ark-ui.com/docs/components/accordion). It spanned the page's size in that space: a translucent label in a
+		// 1456-unit SVG was cut at 595 units and its arrows dropped, as was anything left of or above the origin.
+		// Within the clip of the drawing, not the raster bounds the bridge reports with it (codex review: a translucent
+		// shape past the right of an SVG of overflow: visible was cut where those bounds end)
+		final Rectangle2D painted = groupArea(this.getBounds2D(),
+				g2d instanceof BridgeGraphics2D bridge ? bridge.getDrawingClip() : g2d.getClip());
+		if (painted == null) {
+			return;
+		}
+		// widened by a unit on each side: the writer rounds the box and the placement
+		final Rectangle2D area = new Rectangle2D.Double(painted.getX() - 1, painted.getY() - 1, painted.getWidth() + 2,
+				painted.getHeight() + 2);
 		try (final PDFGroupImage groupImage = pdfOutput.getPdfWriter()
-				.createGroupImage(pdfOutput.getWidth(), pdfOutput.getHeight())) {
+				.createGroupImage(area.getWidth(), area.getHeight())) {
 
 			final var gc2 = new PDFGC(groupImage);
 			try (final var gcState = gc2.begin()) {
@@ -130,6 +145,7 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 				if (scale > 0 && Double.isFinite(scale)) {
 					g2d2.setDeviceScale(scale);
 				}
+				g2d2.translate(-area.getX(), -area.getY());
 				final var gn = getGraphicsNode();
 
 				try {
@@ -144,7 +160,34 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 					g2d2.dispose();
 				}
 			}
-			gc.drawImage(groupImage);
+			try (final var placed = gc.begin()) {
+				gc.transform(AffineTransform.getTranslateInstance(area.getX(), area.getY()));
+				gc.drawImage(groupImage);
+			}
 		}
+	}
+
+	/**
+	 * Where the group spans, in the node's space: its bounds, within the clip of the drawing. Null where nothing is
+	 * painted.
+	 */
+	static Rectangle2D groupArea(final Rectangle2D bounds, final Shape clip) {
+		if (bounds == null || bounds.isEmpty()) {
+			return null;
+		}
+		Rectangle2D area = bounds;
+		if (clip != null) {
+			final Rectangle2D clipBounds = clip.getBounds2D();
+			if (!clipBounds.intersects(bounds)) {
+				return null;
+			}
+			area = bounds.createIntersection(clipBounds);
+		}
+		final double x = area.getX(), y = area.getY(), w = area.getWidth(), h = area.getHeight();
+		if (!(w > 0) || !(h > 0) || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(w)
+				|| !Double.isFinite(h)) {
+			return null;
+		}
+		return area;
 	}
 }
