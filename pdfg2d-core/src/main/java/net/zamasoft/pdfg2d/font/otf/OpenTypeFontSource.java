@@ -521,11 +521,21 @@ public class OpenTypeFontSource extends AbstractFontSource {
 	 * Unlike {@link #getFontName()}, this is not affected by a configured family
 	 * name override.
 	 *
-	 * @return the preferred PostScript name, or {@code null} if none exists
+	 * A font without one, or whose name table cannot be read, gets the name {@link #derivePostScriptName} makes, as
+	 * when it was loaded (2026-12-14, measured round 51: a web font on underdogsports.com had a name record past the
+	 * end of the file, and writing the PDF stopped on the missing table).
+	 *
+	 * @return the preferred PostScript name, never null
 	 */
 	public String getPostScriptName() {
-		final var name = (NameTable) this.getOpenTypeFont().getTable(Table.NAME);
-		return selectPostScriptName(name);
+		final var font = this.getOpenTypeFont();
+		final var name = (NameTable) font.getTable(Table.NAME);
+		final String selected = name == null ? null : selectPostScriptName(name);
+		if (selected != null) {
+			return selected;
+		}
+		final var head = (HeadTable) font.getTable(Table.HEAD);
+		return derivePostScriptName(name, head == null ? 0 : head.checkSumAdjustment());
 	}
 
 	/**

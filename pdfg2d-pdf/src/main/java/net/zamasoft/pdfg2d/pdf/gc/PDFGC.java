@@ -1859,7 +1859,11 @@ public class PDFGC implements GC, Closeable {
 						gsOut.writeName("ca");
 						gsOut.writeReal(this.fillAlpha);
 					}
-					if (blendMode != BlendMode.NORMAL) {
+					if (supportAlpha) {
+						// Normal too (2026-12-14): an ExtGState is a partial dictionary, so one without /BM left the
+						// previous mode in force. A background layer's background-blend-mode: lighten stayed on for
+						// all that came after it (measured round 53 of COPPER 4, hachettebookgroup.com: the product
+						// photo over a white radial gradient came out nearly white)
 						gsOut.writeName("BM");
 						gsOut.writeName(blendMode.pdfName);
 					}
@@ -1868,19 +1872,15 @@ public class PDFGC implements GC, Closeable {
 					// booleans so transitions back to the normal compositing path work.
 					gsOut.writeName("OP");
 					gsOut.writeBoolean(this.strokeOverprint != CMYKColor.OVERPRINT_NONE);
-					if (this.strokeOverprint != CMYKColor.OVERPRINT_NONE) {
-						if (this.strokeOverprint == CMYKColor.OVERPRINT_ILLUSTRATOR) {
-							gsOut.writeName("OPM");
-							gsOut.writeInt(1);
-						}
-					}
 					gsOut.writeName("op");
 					gsOut.writeBoolean(this.fillOverprint != CMYKColor.OVERPRINT_NONE);
-					if (this.fillOverprint != CMYKColor.OVERPRINT_NONE) {
-						if (this.fillOverprint == CMYKColor.OVERPRINT_ILLUSTRATOR) {
-							gsOut.writeName("opm");
-							gsOut.writeInt(1);
-						}
+					if (this.strokeOverprint != CMYKColor.OVERPRINT_NONE || this.fillOverprint != CMYKColor.OVERPRINT_NONE) {
+						// One /OPM for both paints, written 0 too (2026-12-14, the same partial dictionary as /BM): only 1 was
+						// written, so standard overprint after Illustrator's kept mode 1, and a fill of Illustrator's mode
+						// wrote "/opm", which PDF does not have, and so never set it
+						gsOut.writeName("OPM");
+						gsOut.writeInt(this.strokeOverprint == CMYKColor.OVERPRINT_ILLUSTRATOR
+								|| this.fillOverprint == CMYKColor.OVERPRINT_ILLUSTRATOR ? 1 : 0);
 					}
 					name = gsOut.getName();
 					gsCache.put(key, name);

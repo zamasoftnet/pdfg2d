@@ -27,8 +27,9 @@ public record NameTable(NameRecord[] records) implements Table {
 		synchronized (raf) {
 			raf.seek(entry.offset());
 			raf.readShort(); // formatSelector
-			final int numberOfNameRecords = raf.readShort();
-			final int stringStorageOffset = raf.readShort();
+			// uint16 both (2026-12-14, see NameRecord.withLoadedString)
+			final int numberOfNameRecords = raf.readUnsignedShort();
+			final int stringStorageOffset = raf.readUnsignedShort();
 			final NameRecord[] records = new NameRecord[numberOfNameRecords];
 
 			// Load the records (without strings)

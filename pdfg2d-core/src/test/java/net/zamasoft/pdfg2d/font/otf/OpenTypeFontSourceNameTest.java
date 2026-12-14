@@ -48,6 +48,41 @@ public class OpenTypeFontSourceNameTest {
 		OpenTypeFontSource.release(source.getFile());
 	}
 
+	// The PostScript name written into the PDF is the derived one too, not none (2026-12-14)
+	@Test
+	public void aFontFileWithoutAPostScriptNameIsEmbeddedUnderItsDerivedName() throws Exception {
+		final var source = new OpenTypeFontSource(new File("src/test/resources/no-postscript-name.ttf"), 0,
+				Direction.LTR);
+
+		assertEquals("NoPSNameRegular", source.getPostScriptName());
+		OpenTypeFontSource.release(source.getFile());
+	}
+
+	// A name table that cannot be read leaves the font its derived name, and writing the PDF does not stop on it
+	// (2026-12-14, measured round 51: a web font on underdogsports.com had a name record past the end of the file)
+	@Test
+	public void aFontWhoseNameTableCannotBeReadIsEmbeddedUnderItsDerivedName() throws Exception {
+		final byte[] font = java.nio.file.Files.readAllBytes(new File("src/test/resources/no-postscript-name.ttf").toPath());
+		final var buffer = java.nio.ByteBuffer.wrap(font);
+		int name = -1;
+		for (int i = 0; i < (buffer.getShort(4) & 0xFFFF); ++i) {
+			if (buffer.getInt(12 + 16 * i) == 0x6E616D65) {
+				name = buffer.getInt(12 + 16 * i + 8);
+			}
+		}
+		assertTrue(name > 0);
+		// the first record's string lies past the end of the file
+		buffer.putShort(name + 6 + 10, (short) 0xFFFF);
+		final File file = File.createTempFile("broken-name-table", ".ttf");
+		file.deleteOnExit();
+		java.nio.file.Files.write(file.toPath(), font);
+		final var source = new OpenTypeFontSource(file, 0, Direction.LTR);
+
+		assertTrue(source.getFontName().startsWith("Font-"));
+		assertEquals(source.getFontName(), source.getPostScriptName());
+		OpenTypeFontSource.release(source.getFile());
+	}
+
 	@Test
 	public void withoutAFullNameTheFamilyAndSubfamilyAreJoined() {
 		final var table = new NameTable(new NameRecord[] { record(Table.NAME_FONT_FAMILY_NAME, "Atlas Grotesk"),

@@ -21,10 +21,11 @@ import net.zamasoft.zstream.io.impl.StreamFragmentedOutput;
  * Tests for {@link GC#setBlendMode} on the PDF backend (2026-08-29).
  *
  * <p>
- * The mode travels in the same ExtGState as the alpha values, so two things
+ * The mode travels in the same ExtGState as the alpha values, so three things
  * are fixed: a non-normal mode produces a {@code /BM} entry and a {@code gs}
- * operator, and documents that never touch the mode stay byte-identical (no
- * ExtGState, no {@code gs}).
+ * operator, going back to Normal writes {@code /BM /Normal} (2026-12-14), and
+ * documents that never touch the mode stay byte-identical (no ExtGState, no
+ * {@code gs}).
  * </p>
  */
 public class BlendModeTest {
@@ -58,9 +59,11 @@ public class BlendModeTest {
 	public void testMultiplyEmitsExtGState() throws Exception {
 		final var raw = new String(render(BlendMode.MULTIPLY, true), StandardCharsets.ISO_8859_1);
 		assertTrue(raw.contains("/BM /Multiply") || raw.contains("/BM/Multiply"), "ExtGState must carry /BM: " + raw);
-		// after the state is closed the next fill must switch back to Normal,
-		// which is written as a second ExtGState (same alpha, no /BM)
-		assertEquals(1, count(raw, "/BM"), "exactly one ExtGState carries /BM");
+		// after the state is closed the next fill must switch back to Normal, which is written as a second
+		// ExtGState that says /BM /Normal: without it the partial dictionary left Multiply in force (2026-12-14,
+		// hachettebookgroup.com: a background-blend-mode: lighten lightened the photo drawn after it)
+		assertTrue(raw.contains("/BM /Normal") || raw.contains("/BM/Normal"), "back to Normal needs /BM: " + raw);
+		assertEquals(2, count(raw, "/BM"), "both ExtGStates carry /BM");
 		assertEquals(2, count(raw, "/ca 1"), "two alpha ExtGStates expected (Multiply, then back to Normal)");
 	}
 

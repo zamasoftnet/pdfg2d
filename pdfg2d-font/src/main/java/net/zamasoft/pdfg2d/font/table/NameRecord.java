@@ -53,25 +53,28 @@ public record NameRecord(
 			throws IOException {
 		final var sb = new StringBuilder();
 		synchronized (raf) {
-			raf.seek(stringStorageOffset + this.stringOffset);
+			// The offset and the length are uint16; read as signed, a name table past 32 KB sent the read before the
+			// table (2026-12-14, measured round 51, a web font on underdogsports.com: "Negative seek offset")
+			final int length = this.stringLength & 0xFFFF;
+			raf.seek(stringStorageOffset + (this.stringOffset & 0xFFFF));
 			if (this.platformId == Table.PLATFORM_UNICODE) {
 				// Unicode (big-endian)
-				for (int i = 0; i < this.stringLength / 2; i++) {
+				for (int i = 0; i < length / 2; i++) {
 					sb.append(raf.readChar());
 				}
 			} else if (this.platformId == Table.PLATFORM_MACINTOSH) {
 				// Macintosh encoding, ASCII
-				for (int i = 0; i < this.stringLength; i++) {
+				for (int i = 0; i < length; i++) {
 					sb.append((char) raf.readByte());
 				}
 			} else if (this.platformId == Table.PLATFORM_ISO) {
 				// ISO encoding, ASCII
-				for (int i = 0; i < this.stringLength; i++) {
+				for (int i = 0; i < length; i++) {
 					sb.append((char) raf.readByte());
 				}
 			} else if (this.platformId == Table.PLATFORM_MICROSOFT) {
 				// Microsoft encoding, Unicode
-				for (int i = 0; i < this.stringLength / 2; i++) {
+				for (int i = 0; i < length / 2; i++) {
 					sb.append(raf.readChar());
 				}
 			}
