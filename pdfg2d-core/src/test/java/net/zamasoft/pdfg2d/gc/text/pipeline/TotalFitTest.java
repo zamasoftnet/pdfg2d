@@ -29,6 +29,24 @@ class TotalFitTest {
 		return new BreakNode.Glue(width, stretch, shrink);
 	}
 
+	/**
+	 * Words with foliojet's breaks between them: stretch the line ending there may take (guarded), the break, and the
+	 * space that the next line drops.
+	 */
+	private static List<BreakNode> spaced(final double... widths) {
+		final List<BreakNode> nodes = new ArrayList<>();
+		for (int i = 0; i < widths.length; ++i) {
+			if (i > 0) {
+				nodes.add(BreakNode.Penalty.forbidden());
+				nodes.add(glue(0, 40, 0));
+				nodes.add(new BreakNode.Penalty(0, 0, false));
+				nodes.add(glue(5, 2.5, 0));
+			}
+			nodes.add(box(widths[i]));
+		}
+		return nodes;
+	}
+
 	private static List<BreakNode> words(final double wordWidth, final int count, final double glueWidth,
 			final double stretch, final double shrink) {
 		final List<BreakNode> nodes = new ArrayList<>();
@@ -78,6 +96,86 @@ class TotalFitTest {
 		assertEquals(1, lines.get(0).breakIndex());
 		assertEquals(BreakKind.PARAGRAPH_END, lines.get(1).kind());
 		assertEquals(2, lines.get(1).begin());
+	}
+
+	@Test
+	void lineBeforeForcedBreakIsRaggedLikeTheLast() {
+		// A short line a forced break ends, then six words that fit one line of 100 (85). Measured as a full line,
+		// the short one was very loose and the decent last line too far from it, so the six words took two lines
+		// (five, loose, and one) to step between them (2026-12-16).
+		final List<BreakNode> nodes = new ArrayList<>();
+		nodes.add(box(30));
+		nodes.add(BreakNode.Penalty.forced());
+		nodes.addAll(words(10, 6, 5, 10, 1));
+		final List<BrokenLine> lines = TotalFit.totalFit(nodes, 100, Parameters.texDefaults());
+		assertEquals(2, lines.size());
+		assertEquals(BreakKind.FORCED, lines.get(0).kind());
+		assertEquals(0.0, lines.get(0).adjustmentRatio());
+	}
+
+	@Test
+	void shortLastLineTakesAWordDown() {
+		// Eight words of 10 in 100: seven fit the first line (95) and leave the last word alone (0.1 of the line). Avoiding
+		// a short last line, six and two (2026-12-16, as Chrome's text-wrap: pretty)
+		final List<BreakNode> nodes = new ArrayList<>(words(10, 8, 5, 10, 1));
+		// A break at the paragraph end does not part the last word
+		nodes.add(new BreakNode.Penalty(0, 0, false));
+		final List<BrokenLine> plain = TotalFit.totalFit(nodes, 100, Parameters.texDefaults());
+		assertEquals(2, plain.size());
+		assertEquals(14, plain.get(1).begin());
+		final List<BrokenLine> lines = TotalFit.totalFit(nodes, 100,
+				Parameters.texDefaults().withShortLastLine(100000));
+		assertEquals(2, lines.size());
+		assertEquals(12, lines.get(1).begin());
+		// Not the only line of a paragraph, nor a last word of a third of the line or more
+		assertEquals(1, TotalFit.totalFit(words(10, 1, 5, 10, 1), 100,
+				Parameters.texDefaults().withShortLastLine(100000)).size());
+		final List<BreakNode> wide = new ArrayList<>(words(20, 3, 5, 50, 1));
+		wide.add(glue(5, 50, 1));
+		wide.add(box(34));
+		final List<BrokenLine> kept = TotalFit.totalFit(wide, 100, Parameters.texDefaults().withShortLastLine(100000));
+		assertEquals(2, kept.size());
+		assertEquals(6, kept.get(1).begin());
+		// Fewer than four words in the paragraph, or after its forced break, as Chrome: "30 30 / 5" stays although
+		// "30 / 30 5" fits (stretch at each break, as foliojet places it)
+		final List<BrokenLine> short3 = TotalFit.totalFit(spaced(30, 30, 5), 70,
+				Parameters.texDefaults().withShortLastLine(100000));
+		assertEquals(2, short3.size());
+		assertEquals(9, short3.get(1).begin());
+		final List<BreakNode> afterForced = new ArrayList<>(words(10, 4, 5, 10, 1));
+		afterForced.add(BreakNode.Penalty.forced());
+		final int at = afterForced.size();
+		afterForced.addAll(spaced(30, 30, 5));
+		final List<BrokenLine> split = TotalFit.totalFit(afterForced, 70,
+				Parameters.texDefaults().withShortLastLine(100000));
+		assertEquals(3, split.size());
+		assertEquals(at + 9, split.get(2).begin());
+		// Four words move one down
+		final List<BrokenLine> moved = TotalFit.totalFit(spaced(20, 20, 20, 5), 70,
+				Parameters.texDefaults().withShortLastLine(100000));
+		assertEquals(2, moved.size());
+		assertEquals(9, moved.get(1).begin());
+		// Only where the room it adds to the lines before stays below the given room (Chrome: 223.6 px), squared: the
+		// first line leaves 0 and, moved, 25
+		assertEquals(14, TotalFit.totalFit(spaced(20, 20, 20, 5), 70, Parameters.texDefaults().withShortLastLine(25))
+				.get(1).begin());
+		assertEquals(9, TotalFit.totalFit(spaced(20, 20, 20, 5), 70, Parameters.texDefaults().withShortLastLine(26))
+				.get(1).begin());
+		// Nor where it takes a line more (2026-12-16, codex): "10 10 10 65-5 / 32" may move only by breaking the
+		// hyphenated word, its first half on a line of its own
+		final List<BreakNode> hyphenated = new ArrayList<>();
+		final double[][] parts = { { 10, 0, 60 }, { 10, 0, 60 }, { 10, 0, 60 }, { 65, 6, 40 }, { 5, 0, 40 } };
+		for (final double[] part : parts) {
+			hyphenated.add(box(part[0]));
+			hyphenated.add(BreakNode.Penalty.forbidden());
+			hyphenated.add(glue(0, part[2], 0));
+			hyphenated.add(part[1] > 0 ? new BreakNode.Penalty(part[1], 50, true) : new BreakNode.Penalty(0, 0, false));
+		}
+		hyphenated.add(box(32));
+		final List<BrokenLine> two = TotalFit.totalFit(hyphenated, 100,
+				Parameters.texDefaults().withShortLastLine(100000));
+		assertEquals(2, two.size());
+		assertEquals(20, two.get(1).begin());
 	}
 
 	@Test

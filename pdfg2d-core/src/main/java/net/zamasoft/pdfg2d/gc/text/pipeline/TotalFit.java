@@ -46,8 +46,9 @@ public final class TotalFit {
 	/** How the last line of the paragraph is measured. */
 	public enum LastLinePolicy {
 		/**
-		 * The last line is set ragged: underfull last lines carry no badness
-		 * (CSS default; {@code text-align-last} other than justify).
+		 * The last line, and a line a forced break ends, is set ragged:
+		 * underfull, it carries no badness (CSS default; {@code text-align-last}
+		 * other than justify).
 		 */
 		RAGGED,
 		/** The last line is justified like any other line. */
@@ -88,10 +89,29 @@ public final class TotalFit {
 	 *                             flagged penalties
 	 * @param finalHyphenDemerits  added when the second-to-last line ends at a
 	 *                             flagged penalty
+	 * @param shortLastLineRoom    how much room the lines before may take to
+	 *                             avoid a short last line (0: none): a ragged
+	 *                             last line, or a line a forced break ends, of
+	 *                             one word shorter than {@link #SHORT_LAST_LINE}
+	 *                             of its width, in a paragraph or part of
+	 *                             {@link #SHORT_LAST_LINE_WORDS} words or more,
+	 *                             takes a word from the line before where that
+	 *                             keeps the number of lines and adds less than
+	 *                             the square of this to the sum of the squared
+	 *                             room of the lines that are not last (Chrome's
+	 *                             {@code text-wrap: pretty}, measured
+	 *                             2026-12-16: 223.6 CSS px, whatever the font
+	 *                             size)
 	 * @param lastLine             how the last line is measured
 	 */
 	public record Parameters(double tolerance, double linePenalty, double adjDemerits, double doubleHyphenDemerits,
-			double finalHyphenDemerits, LastLinePolicy lastLine) {
+			double finalHyphenDemerits, double shortLastLineRoom, LastLinePolicy lastLine) {
+
+		/** Leaving short last lines alone. */
+		public Parameters(final double tolerance, final double linePenalty, final double adjDemerits,
+				final double doubleHyphenDemerits, final double finalHyphenDemerits, final LastLinePolicy lastLine) {
+			this(tolerance, linePenalty, adjDemerits, doubleHyphenDemerits, finalHyphenDemerits, 0, lastLine);
+		}
 
 		/**
 		 * TeX plain-format defaults (second pass), with a ragged last line.
@@ -105,9 +125,34 @@ public final class TotalFit {
 		/** The same defaults with the given last-line policy. */
 		public Parameters withLastLine(final LastLinePolicy policy) {
 			return new Parameters(this.tolerance, this.linePenalty, this.adjDemerits, this.doubleHyphenDemerits,
-					this.finalHyphenDemerits, policy);
+					this.finalHyphenDemerits, this.shortLastLineRoom, policy);
+		}
+
+		/** The same with the given room for avoiding a short last line. */
+		public Parameters withShortLastLine(final double room) {
+			return new Parameters(this.tolerance, this.linePenalty, this.adjDemerits, this.doubleHyphenDemerits,
+					this.finalHyphenDemerits, room, this.lastLine);
 		}
 	}
+
+	/**
+	 * A ragged last line of one word is short below this share of its width
+	 * (Chrome's {@code text-wrap: pretty}, measured 2026-12-16: a last word of
+	 * 0.28 of the line was moved up to, of 0.36 was left alone; a last line of
+	 * two words, however short, was left alone).
+	 */
+	public static final double SHORT_LAST_LINE = 1.0 / 3;
+
+	/**
+	 * A ragged last line is left alone when its paragraph, or the part a forced
+	 * break ends, has fewer words than this (Chrome, measured 2026-12-16: "mm mm
+	 * / z" was never set again, "mm mm mm / z" always; after a {@code <br>} too,
+	 * in a paragraph of 14 words).
+	 */
+	public static final int SHORT_LAST_LINE_WORDS = 4;
+
+	/** The demerits that steer a second solution away from short last lines. */
+	private static final double SHORT_LAST_LINE_DEMERITS = 100000;
 
 	/** The badness value treated as infinite (TeX's {@code inf_bad}). */
 	public static final double BADNESS_INFINITE = 10000;
@@ -136,7 +181,25 @@ public final class TotalFit {
 		if (nodes.isEmpty()) {
 			return List.of();
 		}
-		return new Solver(nodes, measure, params).solve();
+		final List<BrokenLine> plain = new Solver(nodes, measure, params, false).solve();
+		if (!(params.shortLastLineRoom() > 0)) {
+			return plain;
+		}
+		// Chrome weighs a short last line against the room moving a word down adds to the lines before: set again
+		// steered away from short last lines, and keep it where it costs less room than allowed
+		final Solver judge = new Solver(nodes, measure, params, true);
+		final double[] before = judge.judge(plain);
+		if (before[0] == 0) {
+			return plain;
+		}
+		final List<BrokenLine> moved = judge.solve();
+		if (moved.size() != plain.size()) {
+			// Chrome keeps the number of lines (and the short last line)
+			return plain;
+		}
+		final double[] after = judge.judge(moved);
+		final double avoided = before[0] - after[0];
+		return avoided > 0 && after[1] - before[1] < square(params.shortLastLineRoom()) * avoided ? moved : plain;
 	}
 
 	/** An active candidate: a breakpoint a line may legally start after. */
@@ -173,6 +236,8 @@ public final class TotalFit {
 		private final List<BreakNode> nodes;
 		private final LineMeasure measure;
 		private final Parameters params;
+		/** Whether short last lines take {@link #SHORT_LAST_LINE_DEMERITS}. */
+		private final boolean moveShort;
 		/**
 		 * The line index from which the width is constant
 		 * ({@link LineMeasure#easyLine()}): line numbers at or beyond it are one
@@ -185,17 +250,41 @@ public final class TotalFit {
 		private final int easyLine;
 		/** Cumulative natural width/stretch/shrink before each node index. */
 		private final double[] sumWidth, sumStretch, sumShrink;
+		/**
+		 * The number of breaks between words before each node index (glue
+		 * after a box, unflagged penalties other than forbidden ones; not
+		 * hyphens).
+		 */
+		private final int[] wordBreaks;
+		/** The index of the last box before each node index (-1: none). */
+		private final int[] lastBox;
+		/** The node index after the last mandatory break before each node index (0: none). */
+		private final int[] segmentStart;
 
-		Solver(final List<BreakNode> nodes, final LineMeasure measure, final Parameters params) {
+		Solver(final List<BreakNode> nodes, final LineMeasure measure, final Parameters params,
+				final boolean moveShort) {
 			this.nodes = nodes;
 			this.measure = measure;
 			this.params = params;
+			this.moveShort = moveShort;
 			this.easyLine = measure.easyLine();
 			final int n = nodes.size();
 			this.sumWidth = new double[n + 1];
 			this.sumStretch = new double[n + 1];
 			this.sumShrink = new double[n + 1];
+			this.wordBreaks = new int[n + 1];
+			this.lastBox = new int[n + 1];
+			this.lastBox[0] = -1;
+			this.segmentStart = new int[n + 1];
 			for (int i = 0; i < n; ++i) {
+				final BreakNode at = nodes.get(i);
+				this.lastBox[i + 1] = at instanceof BreakNode.Box ? i : this.lastBox[i];
+				this.segmentStart[i + 1] = at instanceof BreakNode.Penalty penalty
+						&& penalty.cost() <= BreakNode.Penalty.FORCE ? i + 1 : this.segmentStart[i];
+				final boolean wordBreak = at instanceof BreakNode.Penalty penalty
+						? penalty.cost() < BreakNode.Penalty.INFINITY && !penalty.flagged()
+						: at instanceof BreakNode.Glue && i > 0 && nodes.get(i - 1) instanceof BreakNode.Box;
+				this.wordBreaks[i + 1] = this.wordBreaks[i] + (wordBreak ? 1 : 0);
 				final BreakNode node = nodes.get(i);
 				double w = 0, y = 0, z = 0;
 				if (node instanceof BreakNode.Box box) {
@@ -210,6 +299,42 @@ public final class TotalFit {
 				this.sumStretch[i + 1] = this.sumStretch[i] + y;
 				this.sumShrink[i + 1] = this.sumShrink[i] + z;
 			}
+		}
+
+		/**
+		 * Whether a ragged line is one word shorter than {@link #SHORT_LAST_LINE} of its width, in a paragraph or part
+		 * of {@link #SHORT_LAST_LINE_WORDS} words or more (2026-12-16). Breaks after the last box (a candidate at the
+		 * paragraph end) do not part words.
+		 */
+		private boolean shortLine(final int lineStart, final int b, final double natural, final double target) {
+			final int last = this.lastBox[b];
+			return natural < target * SHORT_LAST_LINE && last >= lineStart
+					&& this.wordBreaks[last] == this.wordBreaks[lineStart]
+					&& this.wordBreaks[last] - this.wordBreaks[this.segmentStart[b]] >= SHORT_LAST_LINE_WORDS - 1;
+		}
+
+		/**
+		 * The number of short ragged lines ({@link #shortLine}) of a solution, and the sum of the squared room of its
+		 * lines that are not last.
+		 */
+		double[] judge(final List<BrokenLine> lines) {
+			final int n = this.nodes.size();
+			double shortLines = 0, room = 0;
+			for (int i = 0; i < lines.size(); ++i) {
+				final BrokenLine line = lines.get(i);
+				final int b = line.breakIndex(), start = this.skipDiscardables(line.begin());
+				final double target = this.measure.width(i);
+				double natural = this.sumWidth[b] - this.sumWidth[Math.min(start, b)];
+				if (b < n && this.nodes.get(b) instanceof BreakNode.Penalty penalty) {
+					natural += penalty.width();
+				}
+				if (line.kind() == BreakKind.NORMAL) {
+					room += square(target - natural);
+				} else if (this.shortLine(start, b, natural, target)) {
+					++shortLines;
+				}
+			}
+			return new double[] { shortLines, room };
 		}
 
 		List<BrokenLine> solve() {
@@ -308,7 +433,11 @@ public final class TotalFit {
 				final double stretch = this.sumStretch[b] - this.sumStretch[active.lineStart];
 				final double shrink = this.sumShrink[b] - this.sumShrink[active.lineStart];
 
-				final boolean raggedLast = paragraphEnd && this.params.lastLine() == LastLinePolicy.RAGGED;
+				// A line a forced break ends is a last line too (CSS text-align-last), set ragged: measured as a full
+				// one, the room it left made the next line, decent, too far from it in fitness, and the paragraph
+				// took a line more to step between them (2026-12-16: "real-world examples." after a <br> set on a
+				// line of its own where one line held the whole sentence)
+				final boolean raggedLast = mandatory && this.params.lastLine() == LastLinePolicy.RAGGED;
 				double r;
 				if (natural < target) {
 					r = raggedLast ? 0 : stretch > 0 ? (target - natural) / stretch : Double.POSITIVE_INFINITY;
@@ -349,6 +478,9 @@ public final class TotalFit {
 				}
 				if (Math.abs(fitness - active.fitness) > 1) {
 					demerits += this.params.adjDemerits();
+				}
+				if (raggedLast && this.moveShort && this.shortLine(active.lineStart, b, natural, target)) {
+					demerits += SHORT_LAST_LINE_DEMERITS;
 				}
 				final double total = active.totalDemerits + demerits;
 
