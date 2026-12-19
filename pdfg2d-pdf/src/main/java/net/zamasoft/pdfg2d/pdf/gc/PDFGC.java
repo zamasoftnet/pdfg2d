@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -161,9 +162,59 @@ public class PDFGC implements GC, Closeable {
 	private static final double ONE_THIRD = 1.0 / 3.0;
 	private static final double TWO_THIRD = 2.0 / 3.0;
 	private static final long MAX_BLUR_LAYER_PIXELS = 16_000_000L;
+	private static final int MAX_BLUR_CACHE_ENTRIES = 64;
+	private static final int MAX_BLUR_PATH_VALUES = 4096;
 	private static final long MAX_FILTER_LAYER_PIXELS = 16_000_000L;
 
 	private record BlurRegion(double x, double y, int width, int height) {
+	}
+
+	private record BlurKey(int width, int height, double pixelSigma, int argb, boolean solid,
+			int windingRule, List<Long> path) {
+		static BlurKey create(final BlurRegion region, final Shape shape, final AffineTransform toLayer,
+				final double pixelSigma, final java.awt.Color color, final boolean solid) {
+			final PathIterator it = shape.getPathIterator(toLayer);
+			final int windingRule = it.getWindingRule();
+			final var path = new ArrayList<Long>(48);
+			final double[] coords = new double[6];
+			for (; !it.isDone(); it.next()) {
+				final int type = it.currentSegment(coords);
+				final int count = switch (type) {
+					case PathIterator.SEG_MOVETO, PathIterator.SEG_LINETO -> 2;
+					case PathIterator.SEG_QUADTO -> 4;
+					case PathIterator.SEG_CUBICTO -> 6;
+					case PathIterator.SEG_CLOSE -> 0;
+					default -> throw new IllegalArgumentException("Unknown path segment: " + type);
+				};
+				// Bound the size of each retained key even for complex artwork.
+				if (path.size() + 1 + count > MAX_BLUR_PATH_VALUES) {
+					return null;
+				}
+				path.add((long) type);
+				for (int i = 0; i < count; ++i) {
+					// Keep 32 fractional pixel bits, ignoring roundoff from integer translations.
+					if (!(Math.abs(coords[i]) < 0x1.0p31)) {
+						return null;
+					}
+					path.add(Math.round(coords[i] * 0x1.0p32));
+				}
+			}
+			return new BlurKey(region.width, region.height, pixelSigma, color.getRGB(), solid, windingRule, path);
+		}
+	}
+
+	/**
+	 * Reuse the writer's image handles across pages. On mangalivre.blog (2026-12-19),
+	 * a fixed bottom bar otherwise required the same expensive blur on all 226 pages.
+	 */
+	@SuppressWarnings("unchecked")
+	private static LinkedHashMap<BlurKey, Image> blurCache(final PDFWriter writer) {
+		var cache = (LinkedHashMap<BlurKey, Image>) writer.getAttribute(BlurKey.class);
+		if (cache == null) {
+			cache = new LinkedHashMap<>(16, 0.75f, true);
+			writer.putAttribute(BlurKey.class, cache);
+		}
+		return cache;
 	}
 
 	private record ExtGStateKey(float strokeAlpha, float fillAlpha, byte strokeOverprint, byte fillOverprint,
@@ -860,45 +911,26 @@ public class PDFGC implements GC, Closeable {
 			return false;
 		}
 		final int pad = RasterEffects.kernelRadius(pixelSigma);
-		final BlurRegion region = blurRegion(shape.getBounds2D(), localScale, pad);
+		final Rectangle2D shapeBounds = shape.getBounds2D();
+		final BlurRegion region = blurRegion(shapeBounds, localScale, pad);
 		if (region == null || region.width * (long) region.height > MAX_BLUR_LAYER_PIXELS) {
 			return false;
 		}
 
-		final BufferedImage layer = new BufferedImage(region.width, region.height,
-				BufferedImage.TYPE_INT_ARGB_PRE);
-		final var graphics = layer.createGraphics();
-		try {
-			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			graphics.translate(-region.x, -region.y);
-			graphics.scale(localScale, localScale);
-			graphics.setPaint(color);
-			graphics.fill(shape);
-		} finally {
-			graphics.dispose();
-		}
-
-		final BufferedImage blurred;
-		final Rectangle2D shapeBounds = shape.getBounds2D();
-		if (2 * pad < Math.min(shapeBounds.getWidth(), shapeBounds.getHeight()) * localScale) {
-			// The layer is one solid color and the blur is narrower than the shape (box shadows): blur the alpha
-			// plane only, convolving near the edges (2026-10-09; the shadows of Docusaurus' code blocks had
-			// made blurring 47% of its conversion time).
-			RasterEffects.blurSolidInPlace(layer, pixelSigma, color.getRed() / 255f, color.getGreen() / 255f,
-					color.getBlue() / 255f);
-			blurred = layer;
-		} else {
-			try {
-				blurred = RasterEffects.blurPremultiplied(layer, pixelSigma);
-			} finally {
-				layer.flush();
+		final boolean solid = 2 * pad < Math.min(shapeBounds.getWidth(), shapeBounds.getHeight()) * localScale;
+		final var toLayer = AffineTransform.getTranslateInstance(-region.x, -region.y);
+		toLayer.scale(localScale, localScale);
+		final BlurKey key = BlurKey.create(region, shape, toLayer, pixelSigma, color, solid);
+		final var cache = blurCache(this.getPdfWriter());
+		Image image = key == null ? null : cache.get(key);
+		if (image == null) {
+			image = this.rasterizeBlur(shape, region, toLayer, pixelSigma, color, solid);
+			if (key != null) {
+				cache.put(key, image);
+				if (cache.size() > MAX_BLUR_CACHE_ENTRIES) {
+					cache.pollFirstEntry();
+				}
 			}
-		}
-		final Image image;
-		try {
-			image = this.getPdfWriter().addGeneratedImage(blurred);
-		} catch (IOException e) {
-			throw new GraphicsException(e);
 		}
 
 		try (final State state = this.begin()) {
@@ -920,6 +952,42 @@ public class PDFGC implements GC, Closeable {
 			}
 		}
 		return true;
+	}
+
+	private Image rasterizeBlur(final Shape shape, final BlurRegion region, final AffineTransform toLayer,
+			final double pixelSigma, final java.awt.Color color, final boolean solid) {
+		final BufferedImage layer = new BufferedImage(region.width, region.height,
+				BufferedImage.TYPE_INT_ARGB_PRE);
+		final var graphics = layer.createGraphics();
+		try {
+			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+			graphics.transform(toLayer);
+			graphics.setPaint(color);
+			graphics.fill(shape);
+		} finally {
+			graphics.dispose();
+		}
+
+		final BufferedImage blurred;
+		if (solid) {
+			// The layer is one solid color and the blur is narrower than the shape (box shadows): blur the alpha
+			// plane only, convolving near the edges (2026-10-09; the shadows of Docusaurus' code blocks had
+			// made blurring 47% of its conversion time).
+			RasterEffects.blurSolidInPlace(layer, pixelSigma, color.getRed() / 255f, color.getGreen() / 255f,
+					color.getBlue() / 255f);
+			blurred = layer;
+		} else {
+			try {
+				blurred = RasterEffects.blurPremultiplied(layer, pixelSigma);
+			} finally {
+				layer.flush();
+			}
+		}
+		try {
+			return this.getPdfWriter().addGeneratedImage(blurred);
+		} catch (IOException e) {
+			throw new GraphicsException(e);
+		}
 	}
 
 	@Override

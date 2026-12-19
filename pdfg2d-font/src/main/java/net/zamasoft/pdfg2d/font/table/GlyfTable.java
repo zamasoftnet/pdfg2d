@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.font.table;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 
@@ -71,19 +72,31 @@ public record GlyfTable(DirectoryEntry de, LocaTable loca, RandomAccessFile raf)
 			return null;
 		}
 		try {
-			final int len = this.loca.getOffset((i + 1)) - this.loca.getOffset(i);
+			final long start = this.loca.getOffset(i);
+			final long len = this.loca.getOffset((i + 1)) - start;
 			if (len <= 0) {
 				return null;
 			}
+			if (start < 0 || start >= this.de.length()
+					|| start + len > this.de.length() && i + 2 < this.loca.offsets().length) {
+				// Outside the glyf table: a broken loca, whose offsets near 2^31 also overflowed int and made the seek
+				// negative (codex review, 2026-12-19). As in FreeType, only the last glyph may run past the table's end.
+				return null;
+			}
 			synchronized (this.raf) {
-				this.raf.seek(this.de.offset() + this.loca.getOffset(i));
+				this.raf.seek(this.de.offset() + start);
 				final int numberOfContours = this.raf.readShort();
-				if (numberOfContours >= 0) {
+				if (numberOfContours > 0) {
 					desc = GlyfSimpleDescript.read(this, numberOfContours, this.raf);
-				} else {
+				} else if (numberOfContours < 0) {
 					desc = GlyfCompositeDescript.read(this, this.raf);
 				}
+				// 0: a header with no contours has no outline (2026-12-19, gitee.com's web font: reading its points
+				// threw ArrayIndexOutOfBoundsException when the PDF embedded the font, and the conversion stopped)
 			}
+		} catch (final EOFException | IndexOutOfBoundsException | NegativeArraySizeException e) {
+			// Glyph data cut short or with counts out of range: no outline, rather than stopping the document
+			return null;
 		} catch (final IOException e) {
 			throw new RuntimeException(e);
 		} finally {

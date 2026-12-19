@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.font.truetype;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.util.ArrayList;
@@ -95,6 +96,11 @@ public class GlyfCompositeDescript extends GlyfDescript {
 		final java.util.Map<Integer, GlyfDescript> resolved = new java.util.HashMap<>();
 		do {
 			comp = GlyfCompositeComp.read(firstIndex, firstContour, raf);
+			// At the end of the file read() gives -1 without moving, so a component cut short has every flag set,
+			// MORE_COMPONENTS among them, and the loop read it again for ever (codex review, 2026-12-19)
+			if (raf.getFilePointer() >= raf.length() && (comp.getFlags() & GlyfCompositeComp.MORE_COMPONENTS) != 0) {
+				throw new EOFException("composite glyph cut short");
+			}
 
 			final long off = raf.getFilePointer();
 			int[] size = counts.get(comp.getGlyphIndex());

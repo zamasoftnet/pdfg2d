@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.font.truetype;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 
@@ -177,9 +178,18 @@ public class GlyfSimpleDescript extends GlyfDescript {
 			throws IOException {
 		try {
 			for (int index = 0; index < flagCount; index++) {
-				flags[index] = (byte) raf.read();
+				// read() gives -1 at the end of the file without moving: as a flag it has the repeat bit and as a count
+				// it steps the index back, so a glyph cut short looped for ever (codex review, 2026-12-19)
+				final int flag = raf.read();
+				if (flag < 0) {
+					throw new EOFException("glyph flags cut short");
+				}
+				flags[index] = (byte) flag;
 				if ((flags[index] & repeat) != 0) {
 					final int repeats = raf.read();
+					if (repeats < 0) {
+						throw new EOFException("glyph flags cut short");
+					}
 					for (int i = 1; i <= repeats; i++) {
 						flags[index + i] = flags[index];
 					}
