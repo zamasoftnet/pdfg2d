@@ -78,7 +78,7 @@ public abstract class PDFGroupImage extends PDFNamedGraphicsOutput implements Im
 	@Override
 	public void drawTo(final GC gc) throws GraphicsException {
 		if (gc instanceof PDFGC pdfgc) {
-			pdfgc.drawPDFImage(this.name, this.width, this.height);
+			pdfgc.drawPDFImage(this.name, this.width, this.height, true);
 		}
 	}
 

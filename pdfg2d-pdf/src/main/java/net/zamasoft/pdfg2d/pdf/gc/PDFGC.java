@@ -316,6 +316,10 @@ public class PDFGC implements GC, Closeable {
 			String smask,
 			BlendMode blendMode) {
 
+		static final XGraphicsState INITIAL = new XGraphicsState(
+				1, LineCap.SQUARE, LineJoin.MITER, STROKE_SOLID, GrayColor.BLACK, GrayColor.BLACK,
+				1, 1, CMYKColor.OVERPRINT_NONE, CMYKColor.OVERPRINT_NONE, 0, TextMode.FILL, null, BlendMode.NORMAL);
+
 		XGraphicsState(final PDFGC gc) {
 			this(
 					gc.xlineWidth,
@@ -357,6 +361,40 @@ public class PDFGC implements GC, Closeable {
 		}
 	}
 
+	// 2026-12-20: On deltaork.com, footer forms inherited the heading's 1.5 Tc at Do and their words overlapped.
+	private void resetFormState(final boolean inheritFill) throws IOException {
+		final var initial = XGraphicsState.INITIAL;
+		this.lineWidth = initial.lineWidth;
+		this.lineCap = initial.lineCap;
+		this.lineJoin = initial.lineJoin;
+		this.linePattern = initial.linePattern;
+		this.strokePaint = initial.strokePaint;
+		// A null paint leaves the PDF fill color alone without reapplying a gradient's soft mask.
+		this.fillPaint = inheritFill ? null : initial.fillPaint;
+		if (inheritFill) {
+			// A deferred form is not a group: of the transparency, only the fill alpha is the caller's.
+			this.fillAlpha = this.xfillAlpha;
+			this.strokeAlpha = initial.strokeAlpha;
+			this.blendMode = initial.blendMode;
+		}
+		// A group form is a transparency group: the viewer starts it with alpha 1, Normal and no soft mask, and the
+		// alpha and blend mode in effect at Do composite the group as a whole (filter: opacity(.5) is ca .5 there).
+		this.fillOverprint = initial.fillOverprint;
+		this.strokeOverprint = initial.strokeOverprint;
+		this.applyStates();
+
+		if (!this.out.equals(this.xletterSpacing, initial.letterSpacing)) {
+			this.xletterSpacing = initial.letterSpacing;
+			this.out.writeReal(this.xletterSpacing);
+			this.out.writeOperator("Tc");
+		}
+		if (this.xtextMode != initial.textMode) {
+			this.xtextMode = initial.textMode;
+			this.out.writeInt(this.xtextMode.code);
+			this.out.writeOperator("Tr");
+		}
+	}
+
 	private final List<GraphicsState> stack = new ArrayList<>();
 
 	AffineTransform transform = null;
@@ -369,82 +407,82 @@ public class PDFGC implements GC, Closeable {
 	private LineCap lineCap = LineCap.SQUARE;
 
 	/** Current PDF line cap style. */
-	private LineCap xlineCap = LineCap.SQUARE;
+	private LineCap xlineCap;
 
 	/** Line join style. */
 	private LineJoin lineJoin = LineJoin.MITER;
 
 	/** Current PDF line join style. */
-	private LineJoin xlineJoin = LineJoin.MITER;
+	private LineJoin xlineJoin;
 
 	/** Line width. */
 	private double lineWidth = 1;
 
 	/** Current PDF line width. */
-	private double xlineWidth = 1;
+	private double xlineWidth;
 
 	/** Line dash pattern. */
 	private double[] linePattern = STROKE_SOLID;
 
 	/** Current PDF line dash pattern. */
-	private double[] xlinePattern = STROKE_SOLID;
+	private double[] xlinePattern;
 
 	/** Stroke paint. */
 	Paint strokePaint = GrayColor.BLACK;
 
 	/** Current PDF stroke paint. */
-	Paint xstrokePaint = GrayColor.BLACK;
+	Paint xstrokePaint;
 
 	/** Fill paint. */
 	Paint fillPaint = GrayColor.BLACK;
 
 	/** Current PDF fill paint. */
-	Paint xfillPaint = GrayColor.BLACK;
+	Paint xfillPaint;
 
-	double xletterSpacing = 0;
+	double xletterSpacing;
 
 	/** Text rendering mode. */
 	TextMode textMode = TextMode.FILL;
 
 	/** Current PDF text rendering mode. */
-	TextMode xtextMode = TextMode.FILL;
+	TextMode xtextMode;
 
 	/** Stroke opacity. */
 	public float strokeAlpha = 1;
 
 	/** Current PDF stroke opacity. */
-	public float xstrokeAlpha = 1;
+	public float xstrokeAlpha;
 
 	/** Fill opacity. */
 	public float fillAlpha = 1;
 
 	/** Current PDF fill opacity. */
-	public float xfillAlpha = 1;
+	public float xfillAlpha;
 
 	/** Stroke overprint mode. */
 	public byte strokeOverprint = 0;
 
 	/** Current PDF stroke overprint mode. */
-	public byte xstrokeOverprint = 0;
+	public byte xstrokeOverprint;
 
 	/** Fill overprint mode. */
 	public byte fillOverprint = 0;
 
 	/** Current PDF fill overprint mode. */
-	public byte xfillOverprint = 0;
+	public byte xfillOverprint;
 
 	/**
 	 * ExtGState name of the soft mask currently active in the PDF, or
 	 * {@code null}. Set when painting gradients with per-stop alpha and reset
 	 * with an {@code /SMask /None} ExtGState for other paints.
 	 */
-	String xsmask = null;
+	String xsmask;
 
 	/** Blend mode (2026-08-29; {@code /BM} in the shared alpha ExtGState). */
 	BlendMode blendMode = BlendMode.NORMAL;
 
 	/** Blend mode currently active in the PDF content stream. */
-	BlendMode xblendMode = BlendMode.NORMAL;
+	BlendMode xblendMode;
 
 	/** Document-wide cache of pattern/shading resource names (see {@link PaintResources}). */
 	final Map<Object, String> resourceCache;
@@ -504,6 +542,7 @@ public class PDFGC implements GC, Closeable {
 		this.requireEmbeddedFonts = this.pdfVersion.isPdfA() || this.pdfVersion.isPdfX()
 				|| (params.tagged() != null && params.tagged().pdfua());
 		this.tagged = params.tagged() != null;
+		XGraphicsState.INITIAL.restore(this);
 		this.stack.add(new GraphicsState(this));
 	}
 
@@ -1510,6 +1549,11 @@ public class PDFGC implements GC, Closeable {
 	}
 
 	public void drawPDFImage(final String name, final double width, final double height) throws GraphicsException {
+		this.drawPDFImage(name, width, height, false);
+	}
+
+	void drawPDFImage(final String name, final double width, final double height, final boolean form)
+			throws GraphicsException {
 		try {
 			this.applyStates();
 			try (final var state = this.begin()) {
@@ -1526,6 +1570,9 @@ public class PDFGC implements GC, Closeable {
 				this.out.writePosition(0, height);
 				this.out.writeOperator("cm");
 
+				if (form) {
+					this.resetFormState(false);
+				}
 				this.out.useResource("XObject", name);
 				this.out.writeName(name);
 				this.out.writeOperator("Do");
@@ -1545,7 +1592,7 @@ public class PDFGC implements GC, Closeable {
 	 * <p>
 	 * The form is tagged like {@link #drawText} (it is text, not a figure), and
 	 * nothing inside it is marked, so the structure sees the content of the
-	 * enclosing marked-content sequence. The current fill color is in effect
+	 * enclosing marked-content sequence. The current fill color and opacity are in effect
 	 * when the form is painted.
 	 * </p>
 	 *
@@ -1570,6 +1617,7 @@ public class PDFGC implements GC, Closeable {
 				this.out.writePosition(0, height);
 				this.out.writeOperator("cm");
 
+				this.resetFormState(true);
 				this.out.useResource("XObject", name);
 				this.out.writeName(name);
 				this.out.writeOperator("Do");
