@@ -22,10 +22,8 @@ import java.io.RandomAccessFile;
 import java.io.Serializable;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -77,7 +75,7 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 			data.readInt();
 		}
 		Map<Integer, Integer> characterCodeToGlyphId = switch (format) {
-			case 0 -> processSubtype0(data);
+			case 0 -> processSubtype0(data, numGlyphs);
 			case 2 -> processSubtype2(data, numGlyphs);
 			case 4 -> processSubtype4(data, numGlyphs);
 			case 6 -> processSubtype6(data, numGlyphs);
@@ -132,15 +130,30 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 	}
 
 	/**
-	 * Returns the glyph id as an int. The checks of the readers of formats 2, 8, 12 and 13 let a negative glyph id
-	 * through, and those of formats 8 and 13 one that equals {@code numGlyphs}: such a glyph id ends the reading with
-	 * an {@link ArrayIndexOutOfBoundsException}.
+	 * Maps a character to a glyph, for every format. A glyph id that the font does not have ({@code numGlyphs} and
+	 * above) is not a mapping: the character has no glyph in this font, and the other characters keep theirs.
+	 * 2026-12-24: such an id ended the reading of the whole table, in formats 2, 8, 12 and 13 with an
+	 * {@link ArrayIndexOutOfBoundsException} that {@code OpenTypeFont.getTable} does not catch, or (formats 0, 4
+	 * and 6) was handed to the callers as a glyph of the font.
+	 *
+	 * @param glyphId the glyph id as the table gives it, never negative (the 32 bit fields are read unsigned)
+	 * @return whether the font has the glyph
 	 */
-	private static int checkedGlyphId(final long glyphId, final int numGlyphs) {
-		if (glyphId < 0 || glyphId >= numGlyphs) {
-			throw new ArrayIndexOutOfBoundsException("Index " + glyphId + " out of bounds for length " + numGlyphs);
+	private static boolean map(final Map<Integer, Integer> characterCodeToGlyphId, final int characterCode,
+			final long glyphId, final int numGlyphs) {
+		if (glyphId >= numGlyphs) {
+			return false;
 		}
-		return (int) glyphId;
+		characterCodeToGlyphId.put(characterCode, (int) glyphId);
+		return true;
+	}
+
+	/**
+	 * Reads a 32 bit field of formats 8 to 13. These fields are unsigned: read as signed, a damaged high value became
+	 * a negative count or glyph id, which the checks for too large a value let through.
+	 */
+	private static long readUnsignedInt(final RandomAccessFile raf) throws IOException {
+		return raf.readInt() & 0xFFFFFFFFL;
 	}
 
 	private static int[] readUnsignedByteArray(RandomAccessFile raf, int length) throws IOException {
@@ -170,7 +183,7 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 	private static Map<Integer, Integer> processSubtype8(RandomAccessFile raf, int numGlyphs) throws IOException {
 		// --- is32 is a 65536 BITS array ( = 8192 BYTES)
 		int[] is32 = readUnsignedByteArray(raf, 8192);
-		long nbGroups = raf.readInt();
+		long nbGroups = readUnsignedInt(raf);
 		// --- nbGroups shouldn't be greater than 65536
 		if (nbGroups > 65536) {
 			throw new IOException("CMap ( Subtype8 ) is invalid");
@@ -178,16 +191,16 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
 		// -- Read all sub header
 		for (long i = 0; i < nbGroups; ++i) {
-			long firstCode = raf.readInt();
-			long endCode = raf.readInt();
-			long startGlyph = raf.readInt();
+			long firstCode = readUnsignedInt(raf);
+			long endCode = readUnsignedInt(raf);
+			long startGlyph = readUnsignedInt(raf);
 			// -- process simple validation
 			if (firstCode > endCode || 0 > firstCode) {
 				throw new IOException("Range invalid");
 			}
 			for (long j = firstCode; j <= endCode; ++j) {
-				// -- Convert the Character code in decimal
-				if (j > Integer.MAX_VALUE) {
+				// -- Convert the Character code in decimal; is32 has one bit for each 16 bit value
+				if (j / 8 >= is32.length) {
 					throw new IOException("[Sub Format 8] Invalid Character code");
 				}
 				int currentCharCode;
@@ -204,11 +217,10 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 					}
 					currentCharCode = (int) codepoint;
 				}
-				long glyphIndex = startGlyph + (j - firstCode);
-				if (glyphIndex > numGlyphs || glyphIndex > Integer.MAX_VALUE) {
-					throw new IOException("CMap contains an invalid glyph index");
+				if (!map(characterCodeToGlyphId, currentCharCode, startGlyph + (j - firstCode), numGlyphs)) {
+					// The glyph ids of a group rise with the characters: the rest of the group has no glyph either
+					break;
 				}
-				characterCodeToGlyphId.put(currentCharCode, checkedGlyphId(glyphIndex, numGlyphs));
 			}
 		}
 		return characterCodeToGlyphId;
@@ -223,8 +235,8 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 	 * @throws IOException If there is an error parsing the true type font.
 	 */
 	private static Map<Integer, Integer> processSubtype10(RandomAccessFile data, int numGlyphs) throws IOException {
-		long startCode = data.readInt();
-		long numChars = data.readInt();
+		long startCode = readUnsignedInt(data);
+		long numChars = readUnsignedInt(data);
 		if (numChars > Integer.MAX_VALUE) {
 			throw new IOException("Invalid number of Characters");
 		}
@@ -238,12 +250,8 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>((int) numChars);
 		for (int i = 0; i < numChars; ++i) {
 			int glyphIndex = data.readUnsignedShort();
-			if (glyphIndex >= numGlyphs) {
-				LOG.log(Level.WARNING, "Format 10 cmap contains an invalid glyph index");
-				break;
-			}
 			int charCode = (int) (startCode + i);
-			characterCodeToGlyphId.put(charCode, glyphIndex);
+			map(characterCodeToGlyphId, charCode, glyphIndex, numGlyphs);
 		}
 		return characterCodeToGlyphId;
 	}
@@ -257,12 +265,12 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 	 * @throws IOException If there is an error parsing the true type font.
 	 */
 	private static Map<Integer, Integer> processSubtype12(RandomAccessFile data, int numGlyphs) throws IOException {
-		long nbGroups = data.readInt();
+		long nbGroups = readUnsignedInt(data);
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
 		for (long i = 0; i < nbGroups; ++i) {
-			long firstCode = data.readInt();
-			long endCode = data.readInt();
-			long startGlyph = data.readInt();
+			long firstCode = readUnsignedInt(data);
+			long endCode = readUnsignedInt(data);
+			long startGlyph = readUnsignedInt(data);
 			if (firstCode < 0 || firstCode > 0x0010FFFF || firstCode >= 0x0000D800 && firstCode <= 0x0000DFFF) {
 				throw new IOException("Invalid characters codes");
 			}
@@ -271,15 +279,13 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 				throw new IOException("Invalid characters codes");
 			}
 			for (long j = 0; j <= endCode - firstCode; ++j) {
-				long glyphIndex = startGlyph + j;
-				if (glyphIndex >= numGlyphs) {
-					LOG.log(Level.WARNING, "Format 12 cmap contains an invalid glyph index");
-					break;
-				}
 				if (firstCode + j > 0x10FFFF) {
 					LOG.log(Level.WARNING, "Format 12 cmap contains character beyond UCS-4");
 				}
-				characterCodeToGlyphId.put((int) (firstCode + j), checkedGlyphId(glyphIndex, numGlyphs));
+				if (!map(characterCodeToGlyphId, (int) (firstCode + j), startGlyph + j, numGlyphs)) {
+					// The glyph ids of a group rise with the characters: the rest of the group has no glyph either
+					break;
+				}
 			}
 		}
 		return characterCodeToGlyphId;
@@ -294,16 +300,12 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 	 * @throws IOException If there is an error parsing the true type font.
 	 */
 	private static Map<Integer, Integer> processSubtype13(RandomAccessFile data, int numGlyphs) throws IOException {
-		long nbGroups = data.readInt();
+		long nbGroups = readUnsignedInt(data);
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
 		for (long i = 0; i < nbGroups; ++i) {
-			long firstCode = data.readInt();
-			long endCode = data.readInt();
-			long glyphId = data.readInt();
-			if (glyphId > numGlyphs) {
-				LOG.log(Level.WARNING, "Format 13 cmap contains an invalid glyph index");
-				break;
-			}
+			long firstCode = readUnsignedInt(data);
+			long endCode = readUnsignedInt(data);
+			long glyphId = readUnsignedInt(data);
 			if (firstCode < 0 || firstCode > 0x0010FFFF || (firstCode >= 0x0000D800 && firstCode <= 0x0000DFFF)) {
 				throw new IOException("Invalid Characters codes");
 			}
@@ -318,7 +320,10 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 				if (firstCode + j > 0x10FFFF) {
 					LOG.log(Level.WARNING, "Format 13 cmap contains character beyond UCS-4");
 				}
-				characterCodeToGlyphId.put((int) (firstCode + j), checkedGlyphId(glyphId, numGlyphs));
+				if (!map(characterCodeToGlyphId, (int) (firstCode + j), glyphId, numGlyphs)) {
+					// One glyph for the whole group
+					break;
+				}
 			}
 		}
 		return characterCodeToGlyphId;
@@ -342,7 +347,7 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
 		int[] glyphIdArray = readUnsignedShortArray(data, entryCount);
 		for (int i = 0; i < entryCount; i++) {
-			characterCodeToGlyphId.put(firstCode + i, glyphIdArray[i]);
+			map(characterCodeToGlyphId, firstCode + i, glyphIdArray[i], numGlyphs);
 		}
 		return characterCodeToGlyphId;
 	}
@@ -366,8 +371,6 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 		int[] startCount = readUnsignedShortArray(raf, segCount);
 		int[] idDelta = readUnsignedShortArray(raf, segCount);
 		int[] idRangeOffset = readUnsignedShortArray(raf, segCount);
-		// The glyphs that have a character: a segment with an idRangeOffset gives such a glyph no second character.
-		Set<Integer> mappedGlyphIds = new HashSet<Integer>(numGlyphs);
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
 		long currentPosition = raf.getFilePointer();
 		for (int i = 0; i < segCount; i++) {
@@ -379,8 +382,7 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 				for (int j = start; j <= end; j++) {
 					if (rangeOffset == 0) {
 						int glyphid = (j + delta) & 0xFFFF;
-						mappedGlyphIds.add(glyphid);
-						characterCodeToGlyphId.put(j, glyphid);
+						map(characterCodeToGlyphId, j, glyphid, numGlyphs);
 					} else {
 						// idRangeOffset is defined relative to its own slot in
 						// the idRangeOffset array. currentPosition is the end
@@ -392,16 +394,17 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 						raf.seek(glyphOffset);
 						int glyphIndex = raf.readUnsignedShort();
 						if (glyphIndex != 0) {
+							// 2026-12-24: several characters may share a glyph (U+00A0 and U+0020, U+2010 and U+002D).
+							// Only the first of them got it here, and only in this branch: the others had no glyph in
+							// the font, so they were drawn in the next font of the list.
 							glyphIndex = (glyphIndex + delta) & 0xFFFF;
-							if (mappedGlyphIds.add(glyphIndex)) {
-								characterCodeToGlyphId.put(j, glyphIndex);
-							}
+							map(characterCodeToGlyphId, j, glyphIndex, numGlyphs);
 						}
 					}
 				}
 			}
 		}
-		if (mappedGlyphIds.isEmpty()) {
+		if (characterCodeToGlyphId.isEmpty()) {
 			LOG.log(Level.WARNING, "cmap format 4 subtable is empty");
 		}
 		return characterCodeToGlyphId;
@@ -452,16 +455,11 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 				int p = data.readUnsignedShort();
 				// ---- compute the glyphIndex
 				if (p > 0) {
-					p = (p + idDelta) % 65536;
+					// modulo 65536: a negative sum wraps
+					p = (p + idDelta) & 0xFFFF;
 				}
 
-				if (p >= numGlyphs) {
-					LOG.log(Level.WARNING,
-							"glyphId " + p + " for charcode " + charCode + " ignored, numGlyphs is " + numGlyphs);
-					continue;
-				}
-
-				characterCodeToGlyphId.put(charCode, checkedGlyphId(p, numGlyphs));
+				map(characterCodeToGlyphId, charCode, p, numGlyphs);
 			}
 		}
 		return characterCodeToGlyphId;
@@ -470,17 +468,18 @@ public record GenericCmapFormat(int[] starts, int[] ends, int[] gids, boolean[] 
 	/**
 	 * Initialize the CMapEntry when it is a subtype 0.
 	 * 
-	 * @param data the data stream of the to be parsed ttf font
+	 * @param data      the data stream of the to be parsed ttf font
+	 * @param numGlyphs number of glyphs to be read
 	 * @return the glyph id of each character code
 	 * @throws IOException If there is an error parsing the true type font.
 	 */
-	private static Map<Integer, Integer> processSubtype0(RandomAccessFile data) throws IOException {
+	private static Map<Integer, Integer> processSubtype0(RandomAccessFile data, int numGlyphs) throws IOException {
 		byte[] glyphMapping = new byte[256];
 		data.readFully(glyphMapping);
 		Map<Integer, Integer> characterCodeToGlyphId = new HashMap<Integer, Integer>(glyphMapping.length);
 		for (int i = 0; i < glyphMapping.length; i++) {
 			int glyphIndex = (glyphMapping[i] + 256) % 256;
-			characterCodeToGlyphId.put(i, glyphIndex);
+			map(characterCodeToGlyphId, i, glyphIndex, numGlyphs);
 		}
 		return characterCodeToGlyphId;
 	}

@@ -65,8 +65,10 @@ public final class FontIndex {
 	 * for ASCII PostScript names in name ID 6 (2026-09-01).
 	 * 5: records variable font weight copies (pinned wght coordinates) (2026-10-04).
 	 * Added two bytes for wght to each record (0 means unpinned).
+	 * 6: discards the cmaps stored by old indexes (2026-12-24). The format 4 reader gave a glyph shared by several
+	 * characters to the first of them only, so the stored cmaps lack characters that the fonts have.
 	 */
-	private static final int VERSION = 5;
+	private static final int VERSION = 6;
 
 	private static final int SUBTYPE_EMBEDDED = 0;
 	private static final int SUBTYPE_CID_IDENTITY = 1;

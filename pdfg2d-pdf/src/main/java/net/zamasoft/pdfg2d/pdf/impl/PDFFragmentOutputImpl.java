@@ -3,6 +3,7 @@ package net.zamasoft.pdfg2d.pdf.impl;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Arrays;
 import net.zamasoft.pdfg2d.pdf.util.io.FinishingDeflaterOutputStream;
 
 import net.zamasoft.zstream.io.util.FragmentOutputAdapter;
@@ -304,6 +305,26 @@ class PDFFragmentOutputImpl extends PDFFragmentOutput {
 			data[i * 2 + 1] = (byte) (c & 0xFF);
 		}
 		this.writeEncryptedBytes8(data, 0, data.length);
+	}
+
+	/**
+	 * A byte string of an object is a string like any other: an encrypted document encrypts it. 2026-12-24: of the
+	 * string writers, this was the one that this class did not override, so the /Panose of a font descriptor and the
+	 * /CheckSum of an embedded file were written as they are, and a reader decrypted them into noise.
+	 * <p>
+	 * The strings that the standard leaves unencrypted never come here with an encryption: the encryption dictionary
+	 * is written by the constructor of {@code Encryption}, before the writer has it; the file identifier goes to the
+	 * trailer through a plain {@code PDFOutput}; and a cross-reference stream is not combined with encryption.
+	 * </p>
+	 */
+	@Override
+	public void writeBytes8(final byte[] a, final int off, final int len) throws IOException {
+		if (this.pdfWriter.encryption == null) {
+			super.writeBytes8(a, off, len);
+			return;
+		}
+		// A copy: an encryptor that is not a block cipher encrypts in place
+		this.writeEncryptedBytes8(Arrays.copyOfRange(a, off, off + len), 0, len);
 	}
 
 	/**

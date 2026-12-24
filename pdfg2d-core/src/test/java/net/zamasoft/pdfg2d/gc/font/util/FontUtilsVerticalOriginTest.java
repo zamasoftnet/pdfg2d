@@ -102,7 +102,7 @@ class FontUtilsVerticalOriginTest {
 	@Test
 	void mixedDashKerningIncludesOriginDifferenceInBothDirections() throws Exception {
 		final var font = font();
-		// U+2015 is absent from this fixture; U+2014 selects the documented GID 24.
+		// U+2014 selects the documented GID 24 (which U+2015 shares in this fixture).
 		final int dash = font.toGID('—');
 		final int rule = font.toGID('─');
 		assertEquals(860, font.getVerticalOrigin(dash));

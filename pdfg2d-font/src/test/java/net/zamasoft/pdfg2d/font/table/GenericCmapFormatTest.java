@@ -140,7 +140,7 @@ public class GenericCmapFormatTest {
 		out.writeShort(1);
 		out.writeShort(999); // out of range for numGlyphs=4
 
-		// Parsing stops at the invalid index instead of throwing.
+		// The invalid index is no mapping (2026-12-24: the reading goes on after it); nothing is thrown.
 		final var cmap = parse(10, 4, buff.toByteArray());
 		assertEquals(1, cmap.mapCharCode(0x20));
 		assertEquals(0, cmap.mapCharCode(0x21));

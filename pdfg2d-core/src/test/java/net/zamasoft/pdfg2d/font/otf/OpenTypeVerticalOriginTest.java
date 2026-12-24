@@ -31,11 +31,12 @@ class OpenTypeVerticalOriginTest {
 	}
 
 	@Test
-	void fixtureContainsEmDashButNoHorizontalBarMapping() throws Exception {
+	void fixtureMapsHorizontalBarToTheEmDashGlyph() throws Exception {
 		final var font = new OpenTypeFontSource(new File("src/test/resources/pgothic-vert-subset.ttf"),
 				0, Direction.TB).createFont();
-		// The supplied fixture omits U+2015; U+2014 selects the documented GID 24.
-		assertEquals(0, font.toGID(0x2015));
+		// U+2014 and U+2015 share the documented GID 24, through a format 4 segment with an idRangeOffset. Until
+		// 2026-12-24 the reader gave such a glyph to one character only, and U+2015 looked absent from the fixture.
+		assertEquals(24, font.toGID(0x2015));
 		assertEquals(24, font.toGID(0x2014));
 		assertEquals(860, font.getVerticalOrigin(24));
 	}

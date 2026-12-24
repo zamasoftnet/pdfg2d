@@ -329,6 +329,11 @@
     "en": "Returns the cap height of the font (height of uppercase letters).\n\n@return the cap height",
     "ja": "フォントのキャップハイト(大文字の高さ)を返します。\n\n@return キャップハイト"
   },
+  "net.zamasoft.pdfg2d.font.FontSource#getCharAdvance(int)": {
+    "hash": "d3b5b45c0b1e05f0",
+    "en": "Returns the horizontal advance of a character, for the ch unit (the advance of \"0\").\n\n<p>The default does not know it. Ask {@link #canDisplay} first: a font that cannot display the character\nanswers what its missing glyph would take.</p>\n\n@param c the character\n@return the advance in 1/1000 em, or a negative value when it is not known",
+    "ja": "文字の横方向の送り幅を返します。ch単位(「0」の送り幅)のためのものです。\n\n<p>既定の実装は送り幅を知りません。先に{@link #canDisplay}で確かめてください。その文字を表示できないフォントは、\n欠落グリフが取る幅を答えます。</p>\n\n@param c 文字\n@return 1/1000 em単位の送り幅。分からないときは負の値"
+  },
   "net.zamasoft.pdfg2d.font.FontSource#getDescent()": {
     "hash": "570f665fd2964909",
     "en": "Returns the descent of the font (height below baseline).\n\n@return the descent",
@@ -430,9 +435,9 @@
     "ja": "指定したソースからフォントを取得、または作成します。\n\n@param metaFont フォントソース\n@return フォント\n@throws IOException フォントの作成中にエラーが発生した場合"
   },
   "net.zamasoft.pdfg2d.font.Glyph": {
-    "hash": "9c713bce36ed12a4",
-    "en": "An individual glyph within a font.\n\n@param path       the outline path of the glyph\n@param charString the raw charstring data for CFF fonts\n@since 1.0\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>",
-    "ja": "フォント内の個々のグリフです。\n\n@param path       グリフのアウトラインのパス\n@param charString CFFフォントの生のcharstringのデータ\n@since 1.0\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>"
+    "hash": "3510a11e86fb90cc",
+    "en": "An individual glyph within a font.\n\n@param path       the outline path of the glyph\n@param charString always {@code null}: no charstring data is kept\n@since 1.0\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>",
+    "ja": "フォント内の個々のグリフです。\n\n@param path       グリフのアウトラインのパス\n@param charString 常に{@code null}です。charstringのデータは保持しません\n@since 1.0\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>"
   },
   "net.zamasoft.pdfg2d.font.Glyph#isBlank()": {
     "hash": "b477b9694dd6b242",
@@ -870,9 +875,9 @@
     "ja": "このテーブルの、テーブルの種類の識別子を返します。\n\n@return {@link Table#CFF}"
   },
   "net.zamasoft.pdfg2d.font.cff.Type2CharString": {
-    "hash": "a96f9eaf5abe5158",
-    "en": "Parser and renderer for CFF (Compact Font Format) Type 2 charstrings.\n<p>\nA Type 2 charstring encodes a glyph outline as a sequence of operators and\noperands.  This class reads the byte stream from a {@link RandomAccessFile},\ninterprets each operator (move-to, line-to, curve-to, hints, subroutine\ncalls, etc.) and produces two outputs simultaneously:\n<ul>\n  <li>A {@link java.awt.geom.GeneralPath} describing the outline geometry.</li>\n  <li>A cleaned byte array that strips hint masks already consumed during\n      parsing, suitable for embedding in an output PDF.</li>\n</ul>\n</p>\n<p>\nThe operator constants defined here correspond to the byte values specified\nin the Adobe Type 2 Charstring specification.  Two-byte operators (escape\nsequences starting with {@code 0x0C}) are encoded as {@code 0x0C00 | b1}.\n</p>\n<p>\nInstances are <em>not</em> thread-safe on their own; however, {@link #getGlyph}\nsynchronises on the shared {@code RandomAccessFile} so multiple callers may\nshare one {@code Type2CharString} instance backed by the same file.\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0",
-    "ja": "CFF(Compact Font Format)のType 2 charstringのパーサー兼レンダラです。\n<p>\nType 2 charstringは、グリフのアウトラインを演算子とオペランドの並びとして符号化したものです。このクラスは{@link RandomAccessFile}からバイトストリームを読み、各演算子(move-to、line-to、curve-to、ヒント、サブルーチンの呼び出しなど)を解釈して、2つの出力を同時に生成します。\n<ul>\n  <li>アウトラインの形状を表す{@link java.awt.geom.GeneralPath}。</li>\n  <li>解析中に消費済みのヒントマスクを取り除いた、出力するPDFへの埋め込みに適した整理済みのバイト配列。</li>\n</ul>\n</p>\n<p>\nここで定義する演算子の定数は、Adobe Type 2 Charstringの仕様で規定されたバイト値に対応します。2バイトの演算子({@code 0x0C}で始まるエスケープシーケンス)は{@code 0x0C00 | b1}として符号化します。\n</p>\n<p>\nインスタンスはそれ自体ではスレッドセーフでは<em>ありません</em>。ただし{@link #getGlyph}は共有の{@code RandomAccessFile}で同期するため、同じファイルを元にする1つの{@code Type2CharString}インスタンスを、複数の呼び出し側で共有できます。\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0"
+    "hash": "8e097fe3e994bb6d",
+    "en": "Parser and renderer for CFF (Compact Font Format) Type 2 charstrings.\n<p>\nA Type 2 charstring encodes a glyph outline as a sequence of operators and\noperands.  This class reads the byte stream from a {@link RandomAccessFile},\ninterprets each operator (move-to, line-to, curve-to, hints, subroutine\ncalls, etc.) and produces a {@link java.awt.geom.GeneralPath} describing the\noutline geometry.\n</p>\n<p>\nThe operator constants defined here correspond to the byte values specified\nin the Adobe Type 2 Charstring specification.  Two-byte operators (escape\nsequences starting with {@code 0x0C}) are encoded as {@code 0x0C00 | b1}.\n</p>\n<p>\nInstances are <em>not</em> thread-safe on their own; however, {@link #getGlyph}\nsynchronises on the shared {@code RandomAccessFile} so multiple callers may\nshare one {@code Type2CharString} instance backed by the same file.\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0",
+    "ja": "CFF(Compact Font Format)のType 2 charstringのパーサー兼レンダラです。\n<p>\nType 2 charstringは、グリフのアウトラインを演算子とオペランドの並びとして符号化したものです。このクラスは{@link RandomAccessFile}からバイトストリームを読み、各演算子(move-to、line-to、curve-to、ヒント、サブルーチンの呼び出しなど)を解釈して、アウトラインの形状を表す{@link java.awt.geom.GeneralPath}を生成します。\n</p>\n<p>\nここで定義する演算子の定数は、Adobe Type 2 Charstringの仕様で規定されたバイト値に対応します。2バイトの演算子({@code 0x0C}で始まるエスケープシーケンス)は{@code 0x0C00 | b1}として符号化します。\n</p>\n<p>\nインスタンスはそれ自体ではスレッドセーフでは<em>ありません</em>。ただし{@link #getGlyph}は共有の{@code RandomAccessFile}で同期するため、同じファイルを元にする1つの{@code Type2CharString}インスタンスを、複数の呼び出し側で共有できます。\n</p>\n\n@author MIYABE Tatsuhiko\n@since 1.0"
   },
   "net.zamasoft.pdfg2d.font.cff.Type2CharString#Type2CharString(RandomAccessFile)": {
     "hash": "b5242fa07b5471b0",
@@ -880,9 +885,9 @@
     "ja": "指定したランダムアクセスファイルを元にするパーサーを構築します。\n\n@param raf CFFのcharstringのデータを含むファイル。このオブジェクトを使う間は\n           開いたままにしておかなければならない"
   },
   "net.zamasoft.pdfg2d.font.cff.Type2CharString#getGlyph(int,int,short,int[],int[])": {
-    "hash": "b5e7f3d398e8f934",
-    "en": "Parses the charstring at the given offset and returns the resulting glyph.\n<p>\nThe method seeks to {@code offset} inside the backing file, then interprets\nthe Type 2 byte stream until it encounters an {@code endchar} operator.\nSubroutine calls (both local and global) are resolved inline using the\nsupplied offset tables.\n</p>\n\n@param ix                the glyph index (used only for debug logging)\n@param offset            the byte offset within the file where the charstring\n                         starts\n@param upm               units-per-em value of the font (currently unused but\n                         reserved for scaling)\n@param globalSubrOffsets array of absolute file offsets for global\n                         subroutines; the bias is applied automatically\n                         according to the array length\n@param localSubrOffsets  array of absolute file offsets for local\n                         subroutines; the bias is applied automatically\n                         according to the array length\n@return a {@link Glyph} containing the outline path and the cleaned\n        charstring bytes\n@throws RuntimeException wrapping any {@link java.io.IOException} encountered\n                         while reading the file",
-    "ja": "指定したオフセットのcharstringを解析し、得られたグリフを返します。\n<p>\nこのメソッドは元のファイル内の{@code offset}にシークし、{@code endchar}演算子に出会うまでType 2のバイトストリームを解釈します。サブルーチンの呼び出し(ローカルとグローバルの両方)は、渡されたオフセットの表を使ってその場で解決します。\n</p>\n\n@param ix                グリフのインデックス(デバッグログにだけ使う)\n@param offset            ファイル内でcharstringが始まるバイトオフセット\n@param upm               フォントの1emあたりのユニット数(現在は使っていないが、\n                         拡大縮小のために予約)\n@param globalSubrOffsets グローバルサブルーチンの、ファイル内の絶対オフセットの\n                         配列。バイアスは配列の長さに応じて自動的に適用する\n@param localSubrOffsets  ローカルサブルーチンの、ファイル内の絶対オフセットの\n                         配列。バイアスは配列の長さに応じて自動的に適用する\n@return アウトラインのパスと整理済みのcharstringのバイト列を含む\n        {@link Glyph}\n@throws RuntimeException ファイルの読み込み中に発生した{@link java.io.IOException}を\n                         包んだもの"
+    "hash": "63e72c1c09458bf5",
+    "en": "Parses the charstring at the given offset and returns the resulting glyph.\n<p>\nThe method seeks to {@code offset} inside the backing file, then interprets\nthe Type 2 byte stream until it encounters an {@code endchar} operator.\nSubroutine calls (both local and global) are resolved inline using the\nsupplied offset tables.\n</p>\n\n@param ix                the glyph index (used only for debug logging)\n@param offset            the byte offset within the file where the charstring\n                         starts\n@param upm               units-per-em value of the font (currently unused but\n                         reserved for scaling)\n@param globalSubrOffsets array of absolute file offsets for global\n                         subroutines; the bias is applied automatically\n                         according to the array length\n@param localSubrOffsets  array of absolute file offsets for local\n                         subroutines; the bias is applied automatically\n                         according to the array length\n@return a {@link Glyph} containing the outline path\n@throws RuntimeException wrapping any {@link java.io.IOException} encountered\n                         while reading the file",
+    "ja": "指定したオフセットのcharstringを解析し、得られたグリフを返します。\n<p>\nこのメソッドは元のファイル内の{@code offset}にシークし、{@code endchar}演算子に出会うまでType 2のバイトストリームを解釈します。サブルーチンの呼び出し(ローカルとグローバルの両方)は、渡されたオフセットの表を使ってその場で解決します。\n</p>\n\n@param ix                グリフのインデックス(デバッグログにだけ使う)\n@param offset            ファイル内でcharstringが始まるバイトオフセット\n@param upm               フォントの1emあたりのユニット数(現在は使っていないが、\n                         拡大縮小のために予約)\n@param globalSubrOffsets グローバルサブルーチンの、ファイル内の絶対オフセットの\n                         配列。バイアスは配列の長さに応じて自動的に適用する\n@param localSubrOffsets  ローカルサブルーチンの、ファイル内の絶対オフセットの\n                         配列。バイアスは配列の長さに応じて自動的に適用する\n@return アウトラインのパスを含む{@link Glyph}\n@throws RuntimeException ファイルの読み込み中に発生した{@link java.io.IOException}を\n                         包んだもの"
   },
   "net.zamasoft.pdfg2d.font.emoji.EmojiFontSource": {
     "hash": "67c573a65104f76f",
@@ -1225,9 +1230,9 @@
     "ja": "このフォントのPANOSE分類を返します。\n\n@return PANOSEのオブジェクト"
   },
   "net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource#getPostScriptName()": {
-    "hash": "235bfbabb6b080e0",
-    "en": "Returns the PostScript name selected from OpenType name ID 6 records.\nUnlike {@link #getFontName()}, this is not affected by a configured family\nname override.\n\n@return the preferred PostScript name, or {@code null} if none exists",
-    "ja": "OpenTypeのname ID 6のレコードから選んだPostScript名を返します。\n{@link #getFontName()}と異なり、設定でファミリ名を上書きしても影響を受けません。\n\n@return 優先するPostScript名。無ければ{@code null}"
+    "hash": "9ed5685db537dc17",
+    "en": "Returns the PostScript name selected from OpenType name ID 6 records.\nUnlike {@link #getFontName()}, this is not affected by a configured family\nname override.\n\nA font without one, or whose name table cannot be read, gets the name {@link #derivePostScriptName} makes, as\nwhen it was loaded (2026-12-14, measured round 51: a web font on underdogsports.com had a name record past the\nend of the file, and writing the PDF stopped on the missing table).\n\n@return the preferred PostScript name, never null",
+    "ja": "OpenTypeのname ID 6のレコードから選んだPostScript名を返します。\n{@link #getFontName()}と異なり、設定でファミリ名を上書きしても影響を受けません。\n\nPostScript名を持たないフォントや、nameテーブルを読めないフォントでは、読み込んだときと同じく{@link #derivePostScriptName}が作る名前に\nなります(2026-12-14、実測ラウンド51: underdogsports.comのWebフォントに、ファイルの終わりを越えたnameレコードがあり、\nテーブルが無いためにPDFの書き出しが止まりました)。\n\n@return 優先するPostScript名。nullにはなりません"
   },
   "net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource#getUnitsPerEm()": {
     "hash": "13cf61a470ddd137",
@@ -1495,9 +1500,9 @@
     "ja": "スクリプトと言語をまたいで、指定したタグ(例: {@code palt}、{@code vpal})を持つすべてのフィーチャーのレコードの{@link SinglePos}サブテーブルを集めます。集め方の方針は{@link #collectKernPairPos()}と同じで、スクリプト・言語による絞り込みはせず、共有されたルックアップは重複を除きます。サブテーブルはルックアップリストの昇順で返します。\n\n@param tag 4バイトに詰めたフィーチャーのタグ\n@return 単一配置のサブテーブル(空の場合もある)"
   },
   "net.zamasoft.pdfg2d.font.table.GsubTable": {
-    "hash": "c291c0b312eaffb9",
-    "en": "OpenType GSUB (Glyph Substitution) table.\n<p>\nProvides lookup tables for substituting one glyph (or sequence of glyphs)\nwith another, supporting features such as ligature formation, vertical\nforms, and script-specific alternate glyphs.  The table is structured as a\nscript list, feature list, and lookup list as defined by the OpenType\nspecification.\n</p>\n<p>Currently implemented lookup types:\n<ul>\n  <li>Type 1 – Single substitution (one glyph → one glyph)</li>\n  <li>Type 4 – Ligature substitution (multiple glyphs → one glyph)</li>\n</ul>\n</p>\n\n@param scriptList  the script list mapping scripts to language systems and features\n@param featureList the feature list associating feature tags with lookup indices\n@param lookupList  the lookup list containing the actual substitution data\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>\n@author MIYABE Tatsuhiko\n@since 1.0",
-    "ja": "OpenTypeのGSUB(Glyph Substitution)テーブルです。\n<p>\n1つのグリフ(またはグリフの並び)を別のグリフに置換するためのルックアップテーブルを提供し、合字の形成、縦書き用グリフ、スクリプト固有の代替グリフなどのフィーチャーを支えます。テーブルは、OpenTypeの仕様が定めるとおり、スクリプトリスト、フィーチャーリスト、ルックアップリストで構成されます。\n</p>\n<p>現在実装しているルックアップの種類:\n<ul>\n  <li>Type 1 – 単一置換(1つのグリフ → 1つのグリフ)</li>\n  <li>Type 4 – 合字置換(複数のグリフ → 1つのグリフ)</li>\n</ul>\n</p>\n\n@param scriptList  スクリプトを言語システムとフィーチャーに対応付けるスクリプトリスト\n@param featureList フィーチャーのタグをルックアップのインデックスに関連付けるフィーチャーリスト\n@param lookupList  実際の置換のデータを含むルックアップリスト\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>\n@author MIYABE Tatsuhiko\n@since 1.0"
+    "hash": "912e9da806ee176b",
+    "en": "OpenType GSUB (Glyph Substitution) table.\n<p>\nProvides lookup tables for substituting one glyph (or sequence of glyphs)\nwith another, supporting features such as ligature formation, vertical\nforms, and script-specific alternate glyphs.  The table is structured as a\nscript list, feature list, and lookup list as defined by the OpenType\nspecification.\n</p>\n<p>Currently implemented lookup types:\n<ul>\n  <li>Type 1 – Single substitution (one glyph → one glyph)</li>\n  <li>Type 4 – Ligature substitution (multiple glyphs → one glyph)</li>\n  <li>Type 7 – Extension substitution, when it wraps type 1 or 4</li>\n</ul>\n</p>\n\n@param scriptList  the script list mapping scripts to language systems and features\n@param featureList the feature list associating feature tags with lookup indices\n@param lookupList  the lookup list containing the actual substitution data\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>\n@author MIYABE Tatsuhiko\n@since 1.0",
+    "ja": "OpenTypeのGSUB(Glyph Substitution)テーブルです。\n<p>\n1つのグリフ(またはグリフの並び)を別のグリフに置換するためのルックアップテーブルを提供し、合字の形成、縦書き用グリフ、スクリプト固有の代替グリフなどのフィーチャーを支えます。テーブルは、OpenTypeの仕様が定めるとおり、スクリプトリスト、フィーチャーリスト、ルックアップリストで構成されます。\n</p>\n<p>現在実装しているルックアップの種類:\n<ul>\n  <li>Type 1 – 単一置換(1つのグリフ → 1つのグリフ)</li>\n  <li>Type 4 – 合字置換(複数のグリフ → 1つのグリフ)</li>\n  <li>Type 7 – 拡張置換(Type 1か4を包む場合)</li>\n</ul>\n</p>\n\n@param scriptList  スクリプトを言語システムとフィーチャーに対応付けるスクリプトリスト\n@param featureList フィーチャーのタグをルックアップのインデックスに関連付けるフィーチャーリスト\n@param lookupList  実際の置換のデータを含むルックアップリスト\n@author <a href=\"mailto:david@steadystate.co.uk\">David Schweinsberg</a>\n@author MIYABE Tatsuhiko\n@since 1.0"
   },
   "net.zamasoft.pdfg2d.font.table.GsubTable#collectLigatures()": {
     "hash": "031212a9de78aea1",
@@ -1515,9 +1520,9 @@
     "ja": "スクリプトと言語をまたいで、指定したタグを持つすべてのフィーチャーのレコードの{@link SingleSubst}サブテーブルを集めます(集め方の方針は{@link #collectLigatures()}と同じで、スクリプト・言語による絞り込みはせず、共有されたルックアップは重複を除きます)。サブテーブルはルックアップリストの昇順で返すため、順に合成するとフォントが意図した優先順位で適用されます。\n\n@param tag 4バイトに詰めたフィーチャーのタグ(例: {@code jp78}は\n           {@code 0x6a703738})\n@return 単一置換のサブテーブル(空の場合もある)"
   },
   "net.zamasoft.pdfg2d.font.table.GsubTable#read(int,RandomAccessFile,int)": {
-    "hash": "c49890460690b0da",
-    "en": "Reads a lookup subtable of the given GSUB lookup type. Only type 1 (single\nsubstitution: one glyph to one glyph) and type 4 (ligature substitution:\nseveral glyphs to one glyph) are read; the other types (2 multiple,\n3 alternate, 5 context, 6 chaining context, 7 extension and 8 reverse\nchaining single substitution) return {@code null}.\n\n@param type   the lookup type\n@param raf    the font file\n@param offset the offset of the subtable in the file\n@return the subtable, or {@code null} for a type that is not read\n@throws IOException if an I/O error occurs",
-    "ja": "指定したGSUBのルックアップタイプのルックアップサブテーブルを読みます。読むのはタイプ1(単一置換:\n1つのグリフを1つのグリフへ)とタイプ4(合字置換: 複数のグリフを1つのグリフへ)だけです。それ以外のタイプ\n(2 複数置換、3 代替置換、5 文脈置換、6 連鎖文脈置換、7 拡張、8 逆連鎖単一置換)では{@code null}を返します。\n\n@param type   ルックアップタイプ\n@param raf    フォントファイル\n@param offset ファイル内のサブテーブルのオフセット\n@return サブテーブル。読まないタイプでは{@code null}\n@throws IOException 入出力エラーが発生した場合"
+    "hash": "8e58fdb8e15fb34a",
+    "en": "Reads a lookup subtable of the given GSUB lookup type. Only type 1 (single\nsubstitution: one glyph to one glyph) and type 4 (ligature substitution:\nseveral glyphs to one glyph) are read, also when a type 7 extension\nsubtable wraps them; the other types (2 multiple, 3 alternate, 5 context,\n6 chaining context and 8 reverse chaining single substitution) return\n{@code null}.\n\n@param type   the lookup type\n@param raf    the font file\n@param offset the offset of the subtable in the file\n@return the subtable, or {@code null} for a type that is not read\n@throws IOException if an I/O error occurs",
+    "ja": "指定したGSUBのルックアップタイプのルックアップサブテーブルを読みます。読むのはタイプ1(単一置換:\n1つのグリフを1つのグリフへ)とタイプ4(合字置換: 複数のグリフを1つのグリフへ)だけです。タイプ7の拡張サブテーブルがこれらを包む場合も読みます。それ以外のタイプ\n(2 複数置換、3 代替置換、5 文脈置換、6 連鎖文脈置換、8 逆連鎖単一置換)では{@code null}を返します。\n\n@param type   ルックアップタイプ\n@param raf    フォントファイル\n@param offset ファイル内のサブテーブルのオフセット\n@return サブテーブル。読まないタイプでは{@code null}\n@throws IOException 入出力エラーが発生した場合"
   },
   "net.zamasoft.pdfg2d.font.table.HeadTable": {
     "hash": "132921b5b9e2922a",
@@ -3259,6 +3264,11 @@
     "en": "Handle to the GC state pushed by {@link #create()}. Closed by {@link #dispose()}.\n<p>\nThe Graphics2D contract discards state changes (clip, transform, etc.) in a child context\nobtained via create() when dispose() is called. However, GC clips can only shrink through intersection,\nso create() must save the state with {@link GC#begin()} and dispose() must restore it;\notherwise, the child's clip leaks into the parent. Batik (SVG) repeats\ncreate() -> clip() -> draw -> dispose() for each clipped element.\nWithout this handling, each subsequent clip keeps intersecting the previous clip,\ncausing drawings to disappear (2026-08-07, found in yahoo.co.jp icons).\n</p>",
     "ja": "{@link #create()}時に積んだGC状態のハンドル。{@link #dispose()}で閉じる。\n<p>\nGraphics2Dの契約ではcreate()で得た子コンテキストの状態変更(クリップ・\n変換等)はdispose()で破棄されるが、GCのクリップは交差のみで狭める方向\nにしか変更できないため、create()時に{@link GC#begin()}で状態を保存し\ndispose()で復元しないと子のクリップが親へ漏れる。Batik(SVG)は\nクリップ付き要素ごとにcreate()→clip()→描画→dispose()を繰り返すため、\nこの対応がないと2つ目以降のクリップが前のクリップと交差し続けて\n描画が消える(2026-08-07、yahoo.co.jpのアイコンで発覚)。\n</p>"
   },
+  "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#getDrawingClip()": {
+    "hash": "100c9e89bf3f8e01",
+    "en": "The clip of the drawing in the current user space, without the {@link #rasterBounds} {@link #getClip()} reports in\nit, or null for none (2026-12-12): what a transparency group may leave out.",
+    "ja": "現在のユーザー空間での描画のクリップです。{@link #getClip()}がそこに含めて報告する{@link #rasterBounds}は含みません。\nクリップが無ければnullです(2026-12-12)。透明グループが省いてよいものを決めます。"
+  },
   "net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D#getGC()": {
     "hash": "a3612b468eb7a159",
     "en": "@return the GC, with this Graphics2D's state the current one ({@link #current()}): what is drawn on it directly\n        takes this Graphics2D's clip and transform",
@@ -3499,6 +3509,11 @@
     "en": "Pixel effects for layers (ARGB rasters) (2026-08-29): Gaussian blur, color matrices, and drop shadows.\n\n<p>\nThe working representation is {@code float[4][w*h]} (0=A, 1=R, 2=G, 3=B, 0..1).\nBlur and compositing use premultiplied values to avoid dark edges; only color matrices\noperate on non-premultiplied RGBA, as in CSS/SVG (feColorMatrix).\n</p>",
     "ja": "層(ARGB ラスタ)に掛ける画素効果(2026-08-29)。ガウスぼかし・色行列・落とし影。\n\n<p>\n作業表現は {@code float[4][w*h]}(0=A, 1=R, 2=G, 3=B、0..1)。ぼかしと合成は\n乗算済み(premultiplied)で行い縁が暗くならないようにし、色行列だけは\nCSS/SVG(feColorMatrix)と同じ非乗算 RGBA に対して掛ける。\n</p>"
   },
+  "net.zamasoft.pdfg2d.g2d.util.RasterEffects#BOX_BLUR_SIGMA": {
+    "hash": "cba5e5080517d92a",
+    "en": "From this σ (device pixels) on, {@link #filterBlur(float[], int, int, double)} uses three box blurs. Below it\nthe exact kernel is short enough.",
+    "ja": "このσ(デバイスピクセル)以上では、{@link #filterBlur(float[], int, int, double)}は3回のボックスぼかしを使います。\nこれ未満では、正確なカーネルでも十分に短くなります。"
+  },
   "net.zamasoft.pdfg2d.g2d.util.RasterEffects#applyColorMatrix(float[][],float[])": {
     "hash": "e89999eebf00a63a",
     "en": "Applies a 4x5 color matrix (row-major, same order as CSS/SVG feColorMatrix, range 0..1)\nto non-premultiplied planes and clamps to 0..1.\n\n<pre>\nR' = m0·R + m1·G + m2·B + m3·A + m4\nG' = m5·R + ...              + m9\nB' = m10·R + ...             + m14\nA' = m15·R + ...             + m19\n</pre>",
@@ -3523,6 +3538,16 @@
     "hash": "5c0ec0004ac79995",
     "en": "Adds a drop shadow to a premultiplied layer (shifts and blurs the layer silhouette,\ncolors it, and places it below the layer). Returns new planes containing the composited result\nwithout modifying the layer itself.\n\n@param p     premultiplied layer\n@param dx    device-space offset\n@param sigma device-space σ\n@param rgba  shadow color (non-premultiplied, 0..1)",
     "ja": "乗算済みの層に落とし影を付ける(層のシルエットをずらしてぼかし、色を付けて\n層の下に置く)。層自体は書き換えず、合成結果の新しい面を返す。\n\n@param p     乗算済みの層\n@param dx    デバイス空間のずれ\n@param sigma デバイス空間のσ\n@param rgba  影の色(非乗算、0..1)"
+  },
+  "net.zamasoft.pdfg2d.g2d.util.RasterEffects#filterBlur(float[],int,int,double)": {
+    "hash": "e4b8a94882824721",
+    "en": "Gaussian blur for the layers of filter: blur() and drop-shadow(). From {@link #BOX_BLUR_SIGMA} on it is\napproximated by three successive box blurs, as SVG 1.1 feGaussianBlur allows, so the cost does not grow with σ\n(2026-12-10, real-site round 37, cybozu.com terms: 30 boxes with a blur(20px) pseudo-element took about 20\nseconds a page with the exact kernel of 375 pixels, and the 40-page document was stopped after 10 minutes).\nValues outside the plane are 0, as in {@link #gaussianBlur(float[], int, int, double)}.\n\n@param plane w*h values; modified in place",
+    "ja": "filter: blur()とdrop-shadow()のレイヤーのためのガウスぼかしです。{@link #BOX_BLUR_SIGMA}以上では、SVG 1.1の\nfeGaussianBlurが認めるとおり、連続する3回のボックスぼかしで近似するので、コストがσとともに増えません\n(2026-12-10、実サイトのラウンド37、cybozu.comの規約: blur(20px)の擬似要素を持つ30個のボックスが、375ピクセルの\n正確なカーネルでは1ページに約20秒かかり、40ページの文書は10分で打ち切られました)。\n面の外の値は、{@link #gaussianBlur(float[], int, int, double)}と同じく0です。\n\n@param plane w*h の値。書き換えられる"
+  },
+  "net.zamasoft.pdfg2d.g2d.util.RasterEffects#filterBlur(float[][],int,int,double)": {
+    "hash": "aade2cf89251d363",
+    "en": "Blurs all four planes of a filter layer as {@link #filterBlur(float[], int, int, double)} does.",
+    "ja": "フィルターのレイヤーの4つの面すべてを、{@link #filterBlur(float[], int, int, double)}と同じようにぼかします。"
   },
   "net.zamasoft.pdfg2d.g2d.util.RasterEffects#gaussianBlur(float[],int,int,double)": {
     "hash": "e2de12ffc4b20534",
@@ -4134,6 +4159,11 @@
     "en": "Finds the source of a face when the face is first needed, or {@code null} for a face whose {@link #src} or\n{@link #local} is already set (2026-10-08). A document declares faces it never uses (a site's style sheet that\nimports a CJK web font in 61 unicode-range files, about 20MB, for a page in English); reading them all when the\nstyle sheet was parsed doubled the time of such a page. A manager that supports it keeps the face pending until a\nfont style names its family.",
     "ja": "フェースが初めて必要になったときにそのソースを探すものです。{@link #src}か{@link #local}を設定済みのフェースでは{@code null}です\n(2026-10-08)。文書は使わないフェースも宣言します(英語のページのために、CJKのWebフォントを61個のunicode-rangeのファイル、約20MBで\nインポートするサイトのスタイルシート)。スタイルシートを解析したときにすべて読むと、そうしたページの時間が倍になりました。\nこれに対応するマネージャは、フォントスタイルがファミリを指定するまでフェースを保留します。"
   },
+  "net.zamasoft.pdfg2d.gc.font.FontFace#mayBeLocal": {
+    "hash": "9887fca80e05277c",
+    "en": "Whether {@link #loader} may resolve the face to an installed font ({@code local()}), whose italic and weight\ncome from the font itself when the descriptors are normal and 400 (2026-12-07). A manager that selects the faces\nof a family before reading them must then assume that an upright face may be italic and a 400 face of any weight.\nA caller whose sources are all URLs says {@code false}: an italic style then reads only the faces that can win\nfor it, not every upright face of the family to rule it out (the MongoDB documentation page, whose CJK families\nare 9 upright weights each, 72MB in all, timed out).",
+    "ja": "{@link #loader}がフェースをインストール済みのフォント({@code local()})に解決することがあるかどうかです。そうしたフォントでは、\n記述子がnormalと400のとき、イタリックかどうかとウェイトがフォント自身から決まります(2026-12-07)。ファミリのフェースを\n読む前に選ぶマネージャは、その場合、直立のフェースがイタリックかもしれず、400のフェースがどのウェイトでもありうると\n仮定しなければなりません。ソースがすべてURLである呼び出し側は{@code false}を指定します。そのとき、イタリックのスタイルは、\nそれに対して選ばれうるフェースだけを読み、除外するためにファミリの直立のフェースをすべて読むことはしません\n(MongoDBのドキュメントのページは、CJKのファミリがそれぞれ直立の9ウェイト、合計72MBあり、タイムアウトしていました)。"
+  },
   "net.zamasoft.pdfg2d.gc.font.FontFace#variationSettings": {
     "hash": "2a9f5159bcfdd9e3",
     "en": "Axis coordinates for variable fonts (font-variation-settings descriptor,\n2026-08-20). Null means defaults. If specified, used as the coordinates\nfor static instantiation ({@code VariableFontInstancer}).",
@@ -4313,6 +4343,11 @@
     "hash": "5e4c5d5d24e89775",
     "en": "Returns the ascent of the first available font.\n\n@return the ascent",
     "ja": "最初に使えるフォントのアセントを返します。\n\n@return アセント"
+  },
+  "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getCharAdvance(int)": {
+    "hash": "6e1b8e21c40611cf",
+    "en": "Returns the advance of a character in the font that draws it: the first font of the list that can display it\n(2026-12-07, for the ch unit, the advance of \"0\").\n<p>\nch was the largest x-height of the list. Once only the faces of a web font that the style chooses were read,\nthe bold faces left the list of the monospace text on the RFC pages of datatracker.ietf.org, and their\n{@code width: 80ch} went from 431 to 418 pt, under the 427 pt of their 72-column lines, which then broke in\ntwo; the \"0\" of their Noto Sans Mono is 0.6 em, 468 pt.\n</p>\n\n@param c the character\n@return the advance, or NaN when no font of the list can display it, or the font that can does not know it",
+    "ja": "文字を描くフォント、つまりリストの中でその文字を表示できる最初のフォントでの、文字の送り幅を返します\n(2026-12-07、ch単位、すなわち「0」の送り幅のため)。\n<p>\n以前のchは、リストの中で最大のxハイトでした。Webフォントのフェースのうちスタイルが選ぶものだけを読むようにすると、\ndatatracker.ietf.orgのRFCのページの等幅のテキストのリストからボールドのフェースが外れ、その{@code width: 80ch}が\n431ptから418ptになって、72桁の行の427ptを下回り、行が2つに折れました。そのNoto Sans Monoの「0」は0.6em、468ptです。\n</p>\n\n@param c 文字\n@return 送り幅。リストのどのフォントもその文字を表示できないとき、または表示できるフォントが送り幅を知らないときはNaN"
   },
   "net.zamasoft.pdfg2d.gc.font.FontListMetrics#getDescent()": {
     "hash": "e57ba6ce516dc970",
@@ -6209,6 +6244,16 @@
     "en": "The badness value treated as infinite (TeX's {@code inf_bad}).",
     "ja": "無限大として扱うバッドネスの値(TeXの{@code inf_bad})です。"
   },
+  "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit#SHORT_LAST_LINE": {
+    "hash": "71928b152f0a798d",
+    "en": "A ragged last line of one word is short below this share of its width\n(Chrome's {@code text-wrap: pretty}, measured 2026-12-16: a last word of\n0.28 of the line was moved up to, of 0.36 was left alone; a last line of\ntwo words, however short, was left alone).",
+    "ja": "1語だけの不揃い(ragged)の最終行は、行幅に対する割合がこの値未満のとき短いとみなします\n(Chromeの{@code text-wrap: pretty}、2026-12-16に実測: 行の0.28の最後の語には前の行から語が\n移され、0.36の語はそのままでした。2語の最終行は、どれほど短くてもそのままでした)。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit#SHORT_LAST_LINE_WORDS": {
+    "hash": "0b68e0caede6db43",
+    "en": "A ragged last line is left alone when its paragraph, or the part a forced\nbreak ends, has fewer words than this (Chrome, measured 2026-12-16: \"mm mm\n/ z\" was never set again, \"mm mm mm / z\" always; after a {@code <br>} too,\nin a paragraph of 14 words).",
+    "ja": "段落、または強制改行で終わる部分の語数がこの値より少ないとき、不揃い(ragged)の最終行は\nそのままにします(Chrome、2026-12-16に実測: 「mm mm / z」は一度も組み直されず、\n「mm mm mm / z」は常に組み直されました。14語の段落の中の{@code <br>}の後でも同じでした)。"
+  },
   "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit#totalFit(List,LineMeasure,Parameters)": {
     "hash": "4cb83064aec434f5",
     "en": "Breaks the node stream into lines, minimizing total demerits over the\nwhole paragraph.\n\n@param nodes   the box/glue/penalty stream\n@param measure the per-line available widths\n@param params  tolerance and demerit settings\n@return the lines in order (empty when {@code nodes} is empty)",
@@ -6255,14 +6300,19 @@
     "ja": "最終行もほかの行と同じく両端揃えにします。"
   },
   "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit.LastLinePolicy#RAGGED": {
-    "hash": "61a9ed3a5acd337a",
-    "en": "The last line is set ragged: underfull last lines carry no badness\n(CSS default; {@code text-align-last} other than justify).",
-    "ja": "最終行を不揃い(ragged)に組みます。幅が足りない最終行にはバッドネスを課しません(CSSの既定。justify以外の{@code text-align-last})。"
+    "hash": "fdae93e1b90b0b97",
+    "en": "The last line, and a line a forced break ends, is set ragged:\nunderfull, it carries no badness (CSS default; {@code text-align-last}\nother than justify).",
+    "ja": "最終行と、強制改行で終わる行を不揃い(ragged)に組みます。幅が足りなくてもバッドネスを課しません(CSSの既定。justify以外の{@code text-align-last})。"
   },
   "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit.Parameters": {
-    "hash": "58ce2ae4301f5534",
-    "en": "Demerit and tolerance settings. All values follow TeX's conventions:\nbadness is {@code 100|r|^3} capped at {@link #BADNESS_INFINITE}, and a\nline is feasible when its badness does not exceed {@code tolerance}.\n\n@param tolerance            the maximum badness a line may have\n@param linePenalty          added to every line's badness before squaring\n@param adjDemerits          added when adjacent lines' fitness classes\n                            differ by more than one\n@param doubleHyphenDemerits added when two consecutive lines end at\n                            flagged penalties\n@param finalHyphenDemerits  added when the second-to-last line ends at a\n                            flagged penalty\n@param lastLine             how the last line is measured",
-    "ja": "デメリットと許容度の設定です。すべての値はTeXの慣習に従います。バッドネスは{@code 100|r|^3}で、{@link #BADNESS_INFINITE}を上限とします。行はバッドネスが{@code tolerance}を超えない場合に実行可能です。\n\n@param tolerance            行に許される最大のバッドネス\n@param linePenalty          2乗する前に各行のバッドネスに加える値\n@param adjDemerits          隣接する行のfitnessクラスが2以上離れている場合に\n                            加える値\n@param doubleHyphenDemerits 連続する2行がともにフラグ付きのペナルティで終わる\n                            場合に加える値\n@param finalHyphenDemerits  最後から2番目の行がフラグ付きのペナルティで終わる\n                            場合に加える値\n@param lastLine             最終行の計測方法"
+    "hash": "333775b39bb98403",
+    "en": "Demerit and tolerance settings. All values follow TeX's conventions:\nbadness is {@code 100|r|^3} capped at {@link #BADNESS_INFINITE}, and a\nline is feasible when its badness does not exceed {@code tolerance}.\n\n@param tolerance            the maximum badness a line may have\n@param linePenalty          added to every line's badness before squaring\n@param adjDemerits          added when adjacent lines' fitness classes\n                            differ by more than one\n@param doubleHyphenDemerits added when two consecutive lines end at\n                            flagged penalties\n@param finalHyphenDemerits  added when the second-to-last line ends at a\n                            flagged penalty\n@param shortLastLineRoom    how much room the lines before may take to\n                            avoid a short last line (0: none): a ragged\n                            last line, or a line a forced break ends, of\n                            one word shorter than {@link #SHORT_LAST_LINE}\n                            of its width, in a paragraph or part of\n                            {@link #SHORT_LAST_LINE_WORDS} words or more,\n                            takes a word from the line before where that\n                            keeps the number of lines and adds less than\n                            the square of this to the sum of the squared\n                            room of the lines that are not last (Chrome's\n                            {@code text-wrap: pretty}, measured\n                            2026-12-16: 223.6 CSS px, whatever the font\n                            size)\n@param lastLine             how the last line is measured",
+    "ja": "デメリットと許容度の設定です。すべての値はTeXの慣習に従います。バッドネスは{@code 100|r|^3}で、{@link #BADNESS_INFINITE}を上限とします。行はバッドネスが{@code tolerance}を超えない場合に実行可能です。\n\n@param tolerance            行に許される最大のバッドネス\n@param linePenalty          2乗する前に各行のバッドネスに加える値\n@param adjDemerits          隣接する行のfitnessクラスが2以上離れている場合に\n                            加える値\n@param doubleHyphenDemerits 連続する2行がともにフラグ付きのペナルティで終わる\n                            場合に加える値\n@param finalHyphenDemerits  最後から2番目の行がフラグ付きのペナルティで終わる\n                            場合に加える値\n@param shortLastLineRoom    短い最終行を避けるために、前の行に許す空きの量(0: なし)。\n                            不揃い(ragged)の最終行、または強制改行で終わる行が、\n                            行幅の{@link #SHORT_LAST_LINE}より短い1語だけで、段落または\n                            その部分が{@link #SHORT_LAST_LINE_WORDS}語以上のとき、\n                            前の行から1語を取る。ただし、行数が変わらず、最終行でない\n                            行の空きの2乗の和に加わる量がこの値の2乗より小さい場合に\n                            限る(Chromeの{@code text-wrap: pretty}、2026-12-16に実測:\n                            フォントサイズによらず223.6 CSS px)\n@param lastLine             最終行の計測方法"
+  },
+  "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit.Parameters#Parameters(double,double,double,double,double,LastLinePolicy)": {
+    "hash": "8ba8e6317a1a2c88",
+    "en": "Leaving short last lines alone.",
+    "ja": "短い最終行をそのままにします。"
   },
   "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit.Parameters#texDefaults()": {
     "hash": "f14917bd70cc8c3c",
@@ -6273,6 +6323,11 @@
     "hash": "528fd04290423ecd",
     "en": "The same defaults with the given last-line policy.",
     "ja": "同じ既定値に、指定した最終行の方針を組み合わせたものです。"
+  },
+  "net.zamasoft.pdfg2d.gc.text.pipeline.TotalFit.Parameters#withShortLastLine(double)": {
+    "hash": "78e82a775c550192",
+    "en": "The same with the given room for avoiding a short last line.",
+    "ja": "同じ値に、短い最終行を避けるための指定した空きを組み合わせたものです。"
   },
   "net.zamasoft.pdfg2d.gc.text.util.TextUtils": {
     "hash": "4c7ccda97a326e82",
@@ -7444,11 +7499,6 @@
     "en": "Returns the font bounding box that encloses all glyphs.\n\n@return the font bounding box in glyph-space units",
     "ja": "すべてのグリフを囲む、フォントのバウンディングボックスを返します。\n\n@return グリフ空間の単位で表したフォントのバウンディングボックス"
   },
-  "net.zamasoft.pdfg2d.pdf.font.PDFEmbeddedFont#getCharCount()": {
-    "hash": "91fdac7c5b28a013",
-    "en": "Returns the number of character codes covered by this embedded font.\n\n@return the character count",
-    "ja": "この埋め込みフォントが扱う文字コードの数を返します。\n\n@return 文字数"
-  },
   "net.zamasoft.pdfg2d.pdf.font.PDFEmbeddedFont#getCharString(int)": {
     "hash": "5450d1f79cc76be3",
     "en": "Returns the raw CharString byte data for the glyph at the given index.\nCharStrings encode glyph outlines in the Type 2 charstring format used by\nCFF/Type 1 fonts.\n\n@param i the glyph index\n@return the CharString bytes, or {@code null} if not available",
@@ -7550,9 +7600,9 @@
     "ja": "@author MIYABE Tatsuhiko\n@since 1.0"
   },
   "net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager#addFontFace(FontFace)": {
-    "hash": "9eed091cdfb716a1",
-    "en": "Registers a font face. A face with a {@link FontFace#loader} is read when a font style first names one of its\nfamilies other than the generic ones (2026-10-08); a face that names only generic families, and a face whose\nsource is set, are read now.\n\n@param face the face\n@throws IOException if the font of a face whose source is set cannot be read",
-    "ja": "フォントフェースを登録します。{@link FontFace#loader}を持つフェースは、フォントスタイルが総称ファミリ以外のファミリの\nいずれかを初めて指定したときに読みます(2026-10-08)。総称ファミリだけを指定するフェースと、ソースを設定済みのフェースは\nすぐに読みます。\n\n@param face フェース\n@throws IOException ソースを設定済みのフェースのフォントを読めない場合"
+    "hash": "96822ecd3313273e",
+    "en": "Registers a declaration. Named document families are selected when looked up; declarations with only\ngeneric names (or no name) retain their immediate loading behavior.\n\n@param face the face\n@throws IOException if an immediately read source cannot be read",
+    "ja": "宣言を登録します。名前のある文書のファミリは、検索されたときに選びます。総称名だけの(または名前の無い)宣言は、\nこれまでどおりすぐに読みます。\n\n@param face フェース\n@throws IOException すぐに読むソースを読めない場合"
   },
   "net.zamasoft.pdfg2d.pdf.font.PDFFontSourceManager#close()": {
     "hash": "b7b04924ffbacaf3",
@@ -8184,6 +8234,11 @@
     "en": "@author MIYABE Tatsuhiko\n@version $Id: GenericType0FontFace.java,v 1.2 2005/06/06 04:42:24 harumanx\n         Exp $",
     "ja": "@author MIYABE Tatsuhiko\n@version $Id: GenericType0FontFace.java,v 1.2 2005/06/06 04:42:24 harumanx\n         Exp $"
   },
+  "net.zamasoft.pdfg2d.pdf.font.cid.missing.SpaceCIDFontSource#isInvisible(int)": {
+    "hash": "12a5d2073db38217",
+    "en": "Whether this font takes the character before every font of a list (2026-12-05): the word joiner, the invisible\nmathematical operators and the line and paragraph separators. A font that has them may give them a visible\nwidth (Noto Serif and Noto Sans, 0.6em), where a browser shows nothing.\n\n@param c a character\n@return true for those characters",
+    "ja": "このフォントが、リストのどのフォントよりも先にその文字を引き受けるかどうかです(2026-12-05)。対象は、単語結合子\n(word joiner)、不可視の数学演算子、行区切りと段落区切りです。これらを持つフォントは見える幅を与えることがあり\n(Noto SerifとNoto Sansでは0.6em)、ブラウザは何も表示しません。\n\n@param c 文字\n@return これらの文字ならtrue"
+  },
   "net.zamasoft.pdfg2d.pdf.font.type1.AFMFontInfo#nameToGi": {
     "hash": "afedd4d94f8777b4",
     "en": "Mapping from glyph name to glyph info (AFMGlyphInfo).",
@@ -8480,9 +8535,9 @@
     "ja": "フィルタの内容を、後でベクターまたはラスターとして再生するために記録します。通常の\n{@link #createGroupImage(double, double)}の呼び出しは、これまでどおり実際のフォーム\nXObjectをすぐに作成します。"
   },
   "net.zamasoft.pdfg2d.pdf.gc.PDFGC#drawDeferredForm(double,double,DeferredFormPainter)": {
-    "hash": "3b29897c363f766b",
-    "en": "Draws text that is not known yet, such as the page number of a later page:\nthe page references a Form XObject now and the painter writes its content\nwhen the writer closes ({@link PDFWriter#createDeferredForm}).\n<p>\nThe form is tagged like {@link #drawText} (it is text, not a figure), and\nnothing inside it is marked, so the structure sees the content of the\nenclosing marked-content sequence. The current fill color is in effect\nwhen the form is painted.\n</p>\n\n@param width   the width of the reserved rectangle at the origin\n@param height  the height of the reserved rectangle at the origin\n@param painter paints the content when the writer closes\n@throws GraphicsException if an I/O error occurs",
-    "ja": "後のページのページ番号のように、まだ分からないテキストを描画します。\nページは今の時点でフォームXObjectを参照し、ペインターはライターが閉じるときに\nその内容を書き込みます({@link PDFWriter#createDeferredForm})。\n<p>\nフォームは{@link #drawText}と同じくタグ付けし(図ではなくテキストです)、\nその内側には何もマークを付けないため、構造からは外側のマーク付きコンテンツ\nシーケンスの内容として見えます。フォームを描画するときは、現在の塗りの色が\n有効です。\n</p>\n\n@param width   原点に置く予約した矩形の幅\n@param height  原点に置く予約した矩形の高さ\n@param painter ライターが閉じるときに内容を描画するペインター\n@throws GraphicsException 入出力エラーが発生した場合"
+    "hash": "a1e73ffcc64f4ed8",
+    "en": "Draws text that is not known yet, such as the page number of a later page:\nthe page references a Form XObject now and the painter writes its content\nwhen the writer closes ({@link PDFWriter#createDeferredForm}).\n<p>\nThe form is tagged like {@link #drawText} (it is text, not a figure), and\nnothing inside it is marked, so the structure sees the content of the\nenclosing marked-content sequence. The current fill color and opacity are in effect\nwhen the form is painted.\n</p>\n\n@param width   the width of the reserved rectangle at the origin\n@param height  the height of the reserved rectangle at the origin\n@param painter paints the content when the writer closes\n@throws GraphicsException if an I/O error occurs",
+    "ja": "後のページのページ番号のように、まだ分からないテキストを描画します。\nページは今の時点でフォームXObjectを参照し、ペインターはライターが閉じるときに\nその内容を書き込みます({@link PDFWriter#createDeferredForm})。\n<p>\nフォームは{@link #drawText}と同じくタグ付けし(図ではなくテキストです)、\nその内側には何もマークを付けないため、構造からは外側のマーク付きコンテンツ\nシーケンスの内容として見えます。フォームを描画するときは、現在の塗りの色と不透明度が\n有効です。\n</p>\n\n@param width   原点に置く予約した矩形の幅\n@param height  原点に置く予約した矩形の高さ\n@param painter ライターが閉じるときに内容を描画するペインター\n@throws GraphicsException 入出力エラーが発生した場合"
   },
   "net.zamasoft.pdfg2d.pdf.gc.PDFGC#endLayer()": {
     "hash": "d1eaa25e59e7812f",

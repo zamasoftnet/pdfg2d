@@ -203,6 +203,30 @@ public class OpenTypeEmbeddedCIDFontSubsetTest {
 		}
 	}
 
+	/**
+	 * Two characters that the font draws with one glyph (a hyphen and a hyphen-minus) have a CID each in one
+	 * direction, so that each is copied as it was written; the same character again has the CID it had (2026-12-24:
+	 * both had the CID, and the Unicode value, of the one used first).
+	 */
+	@Test
+	public void twoCharactersOnOneGlyphHaveACidEachInOneDirection() throws Exception {
+		final var pair = pair();
+		final int sourceGid = ((OpenTypeEmbeddedCIDFontSource) pair.horizontal.getFontSource())
+				.getCmapFormat().mapCharCode('A');
+		final int first = pair.horizontal.addGID('A', sourceGid);
+		final int second = pair.horizontal.addGID('B', sourceGid);
+		assertNotEquals(first, second);
+		assertEquals(pair.subset.sourceGid(first), pair.subset.sourceGid(second), "the outline is the same one");
+		assertEquals((int) 'A', pair.horizontal.toChar(first));
+		assertEquals((int) 'B', pair.horizontal.toChar(second));
+		assertEquals(first, pair.horizontal.addGID('A', sourceGid));
+		assertEquals(second, pair.horizontal.addGID('B', sourceGid));
+		assertEquals(3, pair.subset.glyphCount(), "one CID for each character, and .notdef");
+		// The other direction has its own Unicode mapping: its first character takes the CID without a variant
+		assertEquals(first, pair.vertical.addGID('B', sourceGid));
+		assertEquals((int) 'B', pair.vertical.toChar(first));
+	}
+
 	@Test
 	public void sharedOutlineKeepsDirectionLocalUnicodeInEitherOrder() throws Exception {
 		assertEquals(java.util.List.of(1, 1, (int) 'A', (int) 'B'),

@@ -596,17 +596,6 @@ public class PDFOutput extends FilterOutputStream {
 	}
 
 	/**
-	 * Writes a byte as two hexadecimal characters directly to the output stream.
-	 * 
-	 * @param b the byte to convert and write
-	 * @throws IOException if an I/O error occurs
-	 */
-	private void writeHex8(final byte b) throws IOException {
-		this.write(HEX_CHARS[((b >> 4) & 0x0F)]);
-		this.write(HEX_CHARS[(b & 0x0F)]);
-	}
-
-	/**
 	 * Writes a UTF-16 hex string literal, prefixed with '<FEFF>'.
 	 * 
 	 * @param text the text
@@ -663,21 +652,22 @@ public class PDFOutput extends FilterOutputStream {
 		}
 
 		if (complex) {
-			this.spaceBefore();
-			this.write('<');
+			// Written by writeBytes8, so that an encrypted document encrypts the name like its other strings
+			// (2026-12-24: the hex digits were written here, past the encryption)
+			final var bytes = new java.io.ByteArrayOutputStream();
 			for (var k = 0; k < elements.length; ++k) {
 				final byte[] name = elements[k].getBytes(encoding);
 				for (final byte d : name) {
 					if (d == '/' || d == '\\') {
-						this.writeHex8((byte) '\\');
+						bytes.write('\\');
 					}
-					this.writeHex8(d);
+					bytes.write(d);
 				}
 				if (k != elements.length - 1) {
-					this.writeHex8((byte) '/');
+					bytes.write('/');
 				}
 			}
-			this.write('>');
+			this.writeBytes8(bytes.toByteArray(), 0, bytes.size());
 		} else {
 			final var sb = new StringBuilder();
 			for (var j = 0; j < elements.length; ++j) {

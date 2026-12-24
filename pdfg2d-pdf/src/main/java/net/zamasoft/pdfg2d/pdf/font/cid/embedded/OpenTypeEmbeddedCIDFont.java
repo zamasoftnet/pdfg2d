@@ -110,8 +110,18 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 				&& directVertical != fgid;
 		final int semanticVariant = logicalCodePoint != displayCodePoint || verticalFallback
 				? logicalCodePoint : 0;
-		final int gid = this.subset.register(fgid, this.verticalShapeFlags(displayCodePoint, fgid), semanticVariant,
-				this.getHAdvance(fgid), this.getVAdvance(fgid), super.getVerticalOrigin(fgid), this.isVertical());
+		final int shapeFlags = this.verticalShapeFlags(displayCodePoint, fgid);
+		int gid = this.subset.register(fgid, shapeFlags, semanticVariant, this.getHAdvance(fgid),
+				this.getVAdvance(fgid), super.getVerticalOrigin(fgid), this.isVertical());
+		final int registered = this.gidToCid.get(gid);
+		if (registered >= 0 && registered != logicalCodePoint) {
+			// One glyph of the font for two characters (the hyphen and the hyphen-minus of Palatino, the Latin and the
+			// Cyrillic schwa of Times New Roman): the second character gets its own CID with the same outline, so
+			// that each is copied and found as it was written (2026-12-24: both were mapped to the character used
+			// first, and a variation selector or a ligature after the second looked up the first).
+			gid = this.subset.register(fgid, shapeFlags, logicalCodePoint, this.getHAdvance(fgid),
+					this.getVAdvance(fgid), super.getVerticalOrigin(fgid), this.isVertical());
+		}
 		if (this.gidToCid.get(gid) < 0) {
 			this.gidToCid.set(gid, logicalCodePoint);
 		}
