@@ -311,10 +311,6 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		return this.subset.glyphCount();
 	}
 
-	public int getCharCount() {
-		return this.subset.glyphCount();
-	}
-
 	public String getOrdering() {
 		return CIDUtils.ORDERING;
 	}

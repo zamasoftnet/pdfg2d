@@ -73,11 +73,4 @@ public interface PDFEmbeddedFont extends PDFFont {
 	 * @return the glyph count
 	 */
 	public int getGlyphCount();
-
-	/**
-	 * Returns the number of character codes covered by this embedded font.
-	 *
-	 * @return the character count
-	 */
-	public int getCharCount();
 }

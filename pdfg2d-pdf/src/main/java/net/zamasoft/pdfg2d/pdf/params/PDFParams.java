@@ -1,5 +1,7 @@
 package net.zamasoft.pdfg2d.pdf.params;
 
+import java.util.function.Consumer;
+
 import net.zamasoft.pdfg2d.font.FontSourceManager;
 import net.zamasoft.pdfg2d.pdf.PDFMetaInfo;
 import net.zamasoft.pdfg2d.pdf.action.Action;
@@ -379,16 +381,63 @@ public record PDFParams(
 	}
 
 	/**
+	 * The components of this instance, for a {@code with} method to change one of them before {@link #build()}
+	 * makes the new instance.
+	 */
+	private final class Copy {
+		FontSourceManager fontSourceManager = PDFParams.this.fontSourceManager;
+		Version version = PDFParams.this.version;
+		Compression compression = PDFParams.this.compression;
+		JPEGImage jpegImage = PDFParams.this.jpegImage;
+		ImageCompression imageCompression = PDFParams.this.imageCompression;
+		int imageCompressionLossless = PDFParams.this.imageCompressionLossless;
+		String platformEncoding = PDFParams.this.platformEncoding;
+		boolean bookmarks = PDFParams.this.bookmarks;
+		EncryptionParams encryption = PDFParams.this.encryption;
+		ColorMode colorMode = PDFParams.this.colorMode;
+		int maxImageWidth = PDFParams.this.maxImageWidth;
+		int maxImageHeight = PDFParams.this.maxImageHeight;
+		int precision = PDFParams.this.precision;
+		byte[] fileId = PDFParams.this.fileId;
+		PDFMetaInfo metaInfo = PDFParams.this.metaInfo;
+		ViewerPreferences viewerPreferences = PDFParams.this.viewerPreferences;
+		Action openAction = PDFParams.this.openAction;
+		boolean linearized = PDFParams.this.linearized;
+		OutputIntent outputIntent = PDFParams.this.outputIntent;
+		TaggedParams tagged = PDFParams.this.tagged;
+		int deflateLevel = PDFParams.this.deflateLevel;
+		boolean objectStreams = PDFParams.this.objectStreams;
+		byte[] rgbProfile = PDFParams.this.rgbProfile;
+		RenderingIntent renderingIntent = PDFParams.this.renderingIntent;
+		int blurRasterDpi = PDFParams.this.blurRasterDpi;
+		int filterRasterDpi = PDFParams.this.filterRasterDpi;
+		boolean actualTextReplacement = PDFParams.this.actualTextReplacement;
+		long imagePixelLimit = PDFParams.this.imagePixelLimit;
+		CMYKConversion cmykConversion = PDFParams.this.cmykConversion;
+
+		PDFParams build() {
+			return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
+					imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
+					maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized,
+					outputIntent, tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi,
+					filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		}
+	}
+
+	private PDFParams with(final Consumer<Copy> change) {
+		final Copy copy = new Copy();
+		change.accept(copy);
+		return copy.build();
+	}
+
+	/**
 	 * Returns a new instance with the specified font source manager.
 	 * 
 	 * @param fontSourceManager the font source manager
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withFontSourceManager(FontSourceManager fontSourceManager) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.fontSourceManager = fontSourceManager);
 	}
 
 	/**
@@ -398,10 +447,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withVersion(Version version) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.version = version);
 	}
 
 	/**
@@ -411,10 +457,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withCompression(Compression compression) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.compression = compression);
 	}
 
 	/**
@@ -424,10 +467,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withJPEGImage(JPEGImage jpegImage) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.jpegImage = jpegImage);
 	}
 
 	/**
@@ -437,10 +477,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withImageCompression(ImageCompression imageCompression) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.imageCompression = imageCompression);
 	}
 
 	/**
@@ -451,10 +488,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withImageCompressionLossless(int imageCompressionLossless) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.imageCompressionLossless = imageCompressionLossless);
 	}
 
 	/**
@@ -464,10 +498,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withPlatformEncoding(String platformEncoding) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.platformEncoding = platformEncoding);
 	}
 
 	/**
@@ -477,10 +508,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withBookmarks(boolean bookmarks) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.bookmarks = bookmarks);
 	}
 
 	/**
@@ -490,10 +518,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withEncryption(EncryptionParams encryption) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.encryption = encryption);
 	}
 
 	/**
@@ -503,10 +528,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withColorMode(ColorMode colorMode) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.colorMode = colorMode);
 	}
 
 	/**
@@ -516,10 +538,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withMaxImageWidth(int maxImageWidth) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.maxImageWidth = maxImageWidth);
 	}
 
 	/**
@@ -527,10 +546,7 @@ public record PDFParams(
 	 * limit).
 	 */
 	public PDFParams withImagePixelLimit(long imagePixelLimit) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.imagePixelLimit = imagePixelLimit);
 	}
 
 	/**
@@ -540,10 +556,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withMaxImageHeight(int maxImageHeight) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.maxImageHeight = maxImageHeight);
 	}
 
 	/**
@@ -553,10 +566,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withPrecision(int precision) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.precision = precision);
 	}
 
 	/**
@@ -566,10 +576,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withFileId(byte[] fileId) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.fileId = fileId);
 	}
 
 	/**
@@ -579,10 +586,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withMetaInfo(PDFMetaInfo metaInfo) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.metaInfo = metaInfo);
 	}
 
 	/**
@@ -592,10 +596,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withViewerPreferences(ViewerPreferences viewerPreferences) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.viewerPreferences = viewerPreferences);
 	}
 
 	/**
@@ -606,10 +607,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withOpenAction(Action openAction) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.openAction = openAction);
 	}
 
 	/**
@@ -619,10 +617,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withLinearized(boolean linearized) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.linearized = linearized);
 	}
 
 	/**
@@ -632,10 +627,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withOutputIntent(OutputIntent outputIntent) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent, tagged, deflateLevel, objectStreams, rgbProfile,
-				renderingIntent, blurRasterDpi, filterRasterDpi, actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.outputIntent = outputIntent);
 	}
 
 	/**
@@ -645,12 +637,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withTagged(TaggedParams tagged) {
-		return new PDFParams(
-				fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.tagged = tagged);
 	}
 
 	/**
@@ -663,12 +650,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withDeflateLevel(int deflateLevel) {
-		return new PDFParams(
-				fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.deflateLevel = deflateLevel);
 	}
 
 	/**
@@ -683,12 +665,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withObjectStreams(boolean objectStreams) {
-		return new PDFParams(
-				fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.objectStreams = objectStreams);
 	}
 
 	/**
@@ -717,11 +694,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withRGBProfile(byte[] rgbProfile) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.rgbProfile = rgbProfile);
 	}
 
 	/**
@@ -750,11 +723,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withRenderingIntent(RenderingIntent renderingIntent) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.renderingIntent = renderingIntent);
 	}
 
 	/**
@@ -765,11 +734,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withBlurRasterDpi(final int blurRasterDpi) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.blurRasterDpi = blurRasterDpi);
 	}
 
 	/**
@@ -780,11 +745,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withFilterRasterDpi(final int filterRasterDpi) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.filterRasterDpi = filterRasterDpi);
 	}
 
 	/**
@@ -798,11 +759,7 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withActualTextReplacement(final boolean actualTextReplacement) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, cmykConversion);
+		return this.with(c -> c.actualTextReplacement = actualTextReplacement);
 	}
 
 	/**
@@ -812,10 +769,6 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withCMYKConversion(final CMYKConversion cmykConversion) {
-		return new PDFParams(fontSourceManager, version, compression, jpegImage, imageCompression,
-				imageCompressionLossless, platformEncoding, bookmarks, encryption, colorMode, maxImageWidth,
-				maxImageHeight, precision, fileId, metaInfo, viewerPreferences, openAction, linearized, outputIntent,
-				tagged, deflateLevel, objectStreams, rgbProfile, renderingIntent, blurRasterDpi, filterRasterDpi,
-				actualTextReplacement, imagePixelLimit, java.util.Objects.requireNonNull(cmykConversion));
+		return this.with(c -> c.cmykConversion = java.util.Objects.requireNonNull(cmykConversion));
 	}
 }

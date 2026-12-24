@@ -100,10 +100,6 @@ class SystemEmbeddedCIDFont extends CIDFont implements PDFEmbeddedFont, ShapedFo
 		return this.shapes.size();
 	}
 
-	public int getCharCount() {
-		return this.shapes.size();
-	}
-
 	public String getOrdering() {
 		return CIDUtils.ORDERING;
 	}

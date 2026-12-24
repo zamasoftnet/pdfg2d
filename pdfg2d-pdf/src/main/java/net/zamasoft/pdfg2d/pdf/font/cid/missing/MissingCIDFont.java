@@ -121,10 +121,6 @@ class MissingCIDFont extends CIDFont implements PDFEmbeddedFont, ShapedFont {
 		return this.shapes.size();
 	}
 
-	public int getCharCount() {
-		return this.shapes.size();
-	}
-
 	public String getOrdering() {
 		return CIDUtils.ORDERING;
 	}

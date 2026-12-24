@@ -7,7 +7,7 @@ import java.awt.geom.PathIterator;
  * An individual glyph within a font.
  * 
  * @param path       the outline path of the glyph
- * @param charString the raw charstring data for CFF fonts
+ * @param charString always {@code null}: no charstring data is kept
  * @since 1.0
  * @author <a href="mailto:david@steadystate.co.uk">David Schweinsberg</a>
  */

@@ -1,7 +1,6 @@
 package net.zamasoft.pdfg2d.font.cff;
 
 import java.awt.geom.GeneralPath;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 
@@ -13,12 +12,8 @@ import net.zamasoft.pdfg2d.font.Glyph;
  * A Type 2 charstring encodes a glyph outline as a sequence of operators and
  * operands.  This class reads the byte stream from a {@link RandomAccessFile},
  * interprets each operator (move-to, line-to, curve-to, hints, subroutine
- * calls, etc.) and produces two outputs simultaneously:
- * <ul>
- *   <li>A {@link java.awt.geom.GeneralPath} describing the outline geometry.</li>
- *   <li>A cleaned byte array that strips hint masks already consumed during
- *       parsing, suitable for embedding in an output PDF.</li>
- * </ul>
+ * calls, etc.) and produces a {@link java.awt.geom.GeneralPath} describing the
+ * outline geometry.
  * </p>
  * <p>
  * The operator constants defined here correspond to the byte values specified
@@ -183,14 +178,12 @@ public class Type2CharString {
 	 * @param localSubrOffsets  array of absolute file offsets for local
 	 *                          subroutines; the bias is applied automatically
 	 *                          according to the array length
-	 * @return a {@link Glyph} containing the outline path and the cleaned
-	 *         charstring bytes
+	 * @return a {@link Glyph} containing the outline path
 	 * @throws RuntimeException wrapping any {@link java.io.IOException} encountered
 	 *                          while reading the file
 	 */
 	public Glyph getGlyph(final int ix, final int offset, final short upm, final int[] globalSubrOffsets,
 			final int[] localSubrOffsets) {
-		ByteArrayOutputStream buff = new ByteArrayOutputStream();
 		GeneralPath path = new GeneralPath();
 		path.moveTo(0, 0);
 		synchronized (this.raf) {
@@ -212,7 +205,6 @@ public class Type2CharString {
 							cx += this.operandStack.get(this.operandStack.size() - 2);
 							cy += -this.operandStack.get(this.operandStack.size() - 1);
 							path.moveTo(cx, cy);
-							this.operandStack.writeTo(buff, op, 2);
 							this.operandStack.clear();
 						}
 							break;
@@ -223,7 +215,6 @@ public class Type2CharString {
 							}
 							cx += this.operandStack.get(this.operandStack.size() - 1);
 							path.moveTo(cx, cy);
-							this.operandStack.writeTo(buff, op, 1);
 							this.operandStack.clear();
 						}
 							break;
@@ -234,7 +225,6 @@ public class Type2CharString {
 							}
 							cy += -this.operandStack.get(this.operandStack.size() - 1);
 							path.moveTo(cx, cy);
-							this.operandStack.writeTo(buff, op, 1);
 							this.operandStack.clear();
 						}
 							break;
@@ -247,7 +237,6 @@ public class Type2CharString {
 								cy += -this.operandStack.get(i + 1);
 								path.lineTo(cx, cy);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -264,7 +253,6 @@ public class Type2CharString {
 								}
 								path.lineTo(cx, cy);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -281,7 +269,6 @@ public class Type2CharString {
 								}
 								path.lineTo(cx, cy);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -299,7 +286,6 @@ public class Type2CharString {
 								float y3 = cy += -this.operandStack.get(i + 5);
 								path.curveTo(x1, y1, x2, y2, x3, y3);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -324,7 +310,6 @@ public class Type2CharString {
 								float y3 = cy;
 								path.curveTo(x1, y1, x2, y2, x3, y3);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -360,7 +345,6 @@ public class Type2CharString {
 								}
 								path.curveTo(x1, y1, x2, y2, x3, y3);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -381,7 +365,6 @@ public class Type2CharString {
 							cx += this.operandStack.get(this.operandStack.size() - 2);
 							cy += -this.operandStack.get(this.operandStack.size() - 1);
 							path.lineTo(cx, cy);
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -403,7 +386,6 @@ public class Type2CharString {
 							float x3 = cx += this.operandStack.get(i + 4);
 							float y3 = cy += -this.operandStack.get(i + 5);
 							path.curveTo(x1, y1, x2, y2, x3, y3);
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -439,7 +421,6 @@ public class Type2CharString {
 								}
 								path.curveTo(x1, y1, x2, y2, x3, y3);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -464,7 +445,6 @@ public class Type2CharString {
 								float y3 = cy += -this.operandStack.get(i + 3);
 								path.curveTo(x1, y1, x2, y2, x3, y3);
 							}
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -484,7 +464,6 @@ public class Type2CharString {
 							float y6 = cy += -this.operandStack.get(11);
 							path.curveTo(x1, y1, x2, y2, x3, y3);
 							path.curveTo(x4, y4, x5, y5, x6, y6);
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -510,7 +489,6 @@ public class Type2CharString {
 							float y6 = cy;
 							path.curveTo(x1, y1, x2, y2, x3, y3);
 							path.curveTo(x4, y4, x5, y5, x6, y6);
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -534,7 +512,6 @@ public class Type2CharString {
 							float y6 = cy = hflex1StartY;
 							path.curveTo(x1, y1, x2, y2, x3, y3);
 							path.curveTo(x4, y4, x5, y5, x6, y6);
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -571,7 +548,6 @@ public class Type2CharString {
 							}
 							path.curveTo(x1, y1, x2, y2, x3, y3);
 							path.curveTo(x4, y4, x5, y5, x6, y6);
-							this.operandStack.writeTo(buff, op, this.operandStack.size());
 							this.operandStack.clear();
 							closed = false;
 						}
@@ -582,7 +558,6 @@ public class Type2CharString {
 						case HSTEMHM:
 						case VSTEMHM: {
 							hintCount += this.operandStack.size() / 2;
-							this.operandStack.writeTo(buff, op, this.operandStack.size() / 2 * 2);
 							this.operandStack.clear();
 							break;
 						}
@@ -590,11 +565,10 @@ public class Type2CharString {
 						case HINTMASK:
 						case CNTRMASK: {
 							hintCount += this.operandStack.size() / 2;
-							this.operandStack.writeTo(buff, op, this.operandStack.size() / 2 * 2);
 							this.operandStack.clear();
 							int maskBytes = (hintCount + 7) / 8;
 							for (int i = 0; i < maskBytes; ++i) {
-								buff.write(this.raf.read());
+								this.raf.read();
 							}
 							break;
 						}
@@ -644,9 +618,7 @@ public class Type2CharString {
 			}
 		}
 
-		buff.write(ENDCHAR);
-		byte[] charString = buff.toByteArray();
-		return new Glyph(path, charString);
+		return new Glyph(path, null);
 	}
 
 	private int scanOperator() throws IOException {
