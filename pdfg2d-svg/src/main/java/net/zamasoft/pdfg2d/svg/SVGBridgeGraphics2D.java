@@ -94,21 +94,43 @@ public class SVGBridgeGraphics2D extends BridgeGraphics2D {
 	 * @return the converted pattern
 	 */
 	private Pattern convertPatternPaint(final PatternPaint patternPaint) {
-		final GraphicsNode node = patternPaint.getGraphicsNode();
 		final Rectangle2D rect = patternPaint.getPatternRect();
-
-		// Adjust node transform to account for pattern origin
-		final AffineTransform nat = node.getTransform();
-		nat.translate(-rect.getX(), -rect.getY());
-		node.setTransform(nat);
-
-		// Create image from graphics node
-		final Image image = new SVGImage(node, rect.getWidth(), rect.getHeight());
+		final Image image = new Tile(patternPaint.getGraphicsNode(), rect.getX(), rect.getY(), rect.getWidth(),
+				rect.getHeight());
 
 		// Create pattern transform including origin offset
 		final var at = new AffineTransform(patternPaint.getPatternTransform());
 		at.translate(rect.getX(), rect.getY());
 
 		return new Pattern(image, at);
+	}
+
+	/**
+	 * The tile of a pattern: the rectangle of the pattern's space that starts at {@code (x, y)}. The node keeps its own
+	 * transform, which maps its content to that space (of patternContentUnits="objectBoundingBox", scaled to the size of
+	 * the shape). The start of the tile was put into that transform, inside the scale and again at each use of the
+	 * paint: a logo whose image fills a shape at x="0.08" was drawn 17 units to the left and lost its left end
+	 * (2026-12-25, measured round 116 of COPPER 4, bloomnation.com).
+	 */
+	private record Tile(GraphicsNode node, double x, double y, double width, double height) implements Image {
+		@Override
+		public double getWidth() {
+			return this.width;
+		}
+
+		@Override
+		public double getHeight() {
+			return this.height;
+		}
+
+		@Override
+		public void drawTo(final GC gc) throws GraphicsException {
+			SVGImage.draw(gc, this.node, this.width, this.height, this.x, this.y);
+		}
+
+		@Override
+		public String getAltString() {
+			return null;
+		}
 	}
 }

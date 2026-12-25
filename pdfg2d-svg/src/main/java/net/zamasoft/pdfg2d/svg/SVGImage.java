@@ -169,11 +169,20 @@ public record SVGImage(GraphicsNode node, double width, double height, Intrinsic
 	 */
 	@Override
 	public void drawTo(final GC gc) throws GraphicsException {
+		draw(gc, this.node, this.width, this.height, 0, 0);
+	}
+
+	/**
+	 * Draws the part of the node's parent space that starts at {@code (x, y)} and is {@code width} by {@code height} at
+	 * the origin of {@code gc}.
+	 */
+	static void draw(final GC gc, final GraphicsNode node, final double width, final double height, final double x,
+			final double y) throws GraphicsException {
 		try (final var gcState = gc.begin()) {
 			final SVGBridgeGraphics2D g2d = new SVGBridgeGraphics2D(gc);
-			final double scale = deviceScale(gc, this.width, this.height);
+			final double scale = deviceScale(gc, width, height);
 			g2d.setDeviceScale(scale);
-			g2d.setRasterBounds(rasterBounds(this.width, this.height, scale));
+			g2d.setRasterBounds(rasterBounds(width, height, scale));
 			// Antialiased, as a browser draws SVG's shape-rendering and text-rendering auto (2026-11-26). Batik draws a
 			// filter's source into a raster with the hints of this Graphics2D, and without them the thin strokes of
 			// small text broke up there (a 5pt Mincho's horizontals, under a device pixel at 300 dpi, under an ink
@@ -181,7 +190,10 @@ public record SVGImage(GraphicsNode node, double width, double height, Intrinsic
 			g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 			try {
-				this.node.paint(g2d);
+				if (x != 0 || y != 0) {
+					g2d.translate(-x, -y);
+				}
+				node.paint(g2d);
 			} catch (final ImagingOpException | RasterFormatException e) {
 				// A raster operation AWT cannot do (Batik's filters) leaves the rest of this image unpainted instead of
 				// failing the document (2026-11-26: Inkscape's feConvolveMatrix icon, "Unable to convolve src image"

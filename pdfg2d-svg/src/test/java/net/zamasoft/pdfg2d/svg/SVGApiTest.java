@@ -133,8 +133,11 @@ class SVGApiTest {
         assertEquals(10.0, pattern.getImage().getHeight());
         assertEquals(2.0, pattern.getTransform().getScaleX());
         assertEquals(21.0, pattern.getTransform().getTranslateY());
-        assertEquals(-5.0, node.getTransform().getTranslateX());
-        assertEquals(-7.0, node.getTransform().getTranslateY());
+        // The node, shared by every use of the pattern, keeps its transform; the tile starts at the pattern's origin
+        assertTrue(node.getTransform().isIdentity());
+        final var tile = new RecorderGC(null);
+        pattern.getImage().drawTo(tile);
+        assertEquals(java.util.List.of(new Rectangle2D.Double(-5, -7, 20, 10)), fills(tile));
 
         bridge.setPaint(null);
         assertTrue(gc.getFillPaint() instanceof Pattern);
@@ -166,6 +169,65 @@ class SVGApiTest {
                 "Batik pattern fills should be converted to internal Pattern paint");
         assertTrue(page.commands().stream().anyMatch(RecorderGC.Fill.class::isInstance),
                 "Rendering the SVG should emit a fill command");
+    }
+
+    /** The bounds of the shapes a drawing fills. */
+    private static java.util.List<Rectangle2D> fills(final RecorderGC gc) {
+        final var saved = new java.util.ArrayDeque<AffineTransform>();
+        final var fills = new java.util.ArrayList<Rectangle2D>();
+        var transform = new AffineTransform();
+        for (final var command : gc.getPage().commands()) {
+            switch (command) {
+            case RecorderGC.Begin begin -> saved.push(new AffineTransform(transform));
+            case RecorderGC.End end -> transform = saved.pop();
+            case RecorderGC.ResetState reset -> transform = new AffineTransform(saved.peek());
+            case RecorderGC.Transform next -> transform.concatenate(next.at());
+            case RecorderGC.Fill fill -> fills.add(transform.createTransformedShape(fill.shape()).getBounds2D());
+            default -> { }
+            }
+        }
+        return fills;
+    }
+
+    /**
+     * A pattern scaled to its shape (patternContentUnits="objectBoundingBox") that starts at x="0.1", used by a fill
+     * twice (2026-12-25, bloomnation.com): its start is taken off in the pattern's space, once, not in the content's
+     * space and again with each use, so every tile draws the content at its start.
+     */
+    @Test
+    void testPatternOfBoundingBoxUnitsStartsAtItsOrigin() throws Exception {
+        final var built = buildSvg("""
+                <svg xmlns="http://www.w3.org/2000/svg" width="400" height="100">
+                  <defs>
+                    <pattern id="tile" x="0.1" y="0" width="1" height="1" patternContentUnits="objectBoundingBox">
+                      <rect x="0" y="0" width="0.5" height="1" fill="#00ff00"/>
+                    </pattern>
+                  </defs>
+                  <rect width="200" height="100" fill="url(#tile)"/>
+                  <rect width="200" height="50" fill="url(#tile)"/>
+                </svg>
+                """, new PDFGVTBuilder());
+        final var recorder = new RecorderGC(null);
+        built.image().drawTo(recorder);
+        built.image().drawTo(recorder);
+
+        final var patterns = recorder.getPage().commands().stream()
+                .filter(RecorderGC.SetFillPaint.class::isInstance)
+                .map(command -> ((RecorderGC.SetFillPaint) command).paint())
+                .filter(Pattern.class::isInstance)
+                .map(Pattern.class::cast)
+                .toList();
+        assertTrue(patterns.size() >= 4, "patterns: " + patterns.size());
+        assertEquals(20, patterns.get(0).getTransform().getTranslateX(), 0.001);
+        for (final var pattern : patterns) {
+            final var tile = new RecorderGC(null);
+            pattern.getImage().drawTo(tile);
+            final var areas = fills(tile);
+            assertEquals(1, areas.size());
+            // The content, half as wide as the 200 wide shape, starts where the tile does
+            assertEquals(0, areas.get(0).getX(), 0.001);
+            assertEquals(100, areas.get(0).getWidth(), 0.001);
+        }
     }
 
     @Test

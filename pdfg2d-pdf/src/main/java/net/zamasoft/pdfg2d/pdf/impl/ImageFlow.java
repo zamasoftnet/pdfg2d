@@ -45,6 +45,7 @@ import com.drew.metadata.exif.ExifIFD0Directory;
 import com.twelvemonkeys.imageio.plugins.jpeg.JPEGImageReader;
 
 import net.zamasoft.pdfg2d.g2d.util.G2DUtils;
+import net.zamasoft.pdfg2d.g2d.util.PNGChunks;
 import net.zamasoft.pdfg2d.g2d.util.ImageTooLargeException;
 import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.gc.image.util.TransformedImage;
@@ -502,7 +503,7 @@ class ImageFlow {
 	}
 
 	/**
-	 * Core image-encoding routine.  Exactly one of {@code imageIn} and
+	 * Core image-encoding routine.  Exactly one of {@code source} and
 	 * {@code originalImage} must be non-{@code null}.
 	 * <p>
 	 * The method selects the best compression strategy based on
@@ -513,7 +514,7 @@ class ImageFlow {
 	 * {@link #objectsFlow}.
 	 * </p>
 	 *
-	 * @param imageIn       an {@link ImageInputStream} wrapping the raw image file,
+	 * @param source        an {@link ImageInputStream} wrapping the raw image file,
 	 *                      or {@code null} when the caller has already decoded it
 	 * @param originalImage a pre-decoded {@link BufferedImage}, or {@code null}
 	 *                      when the raw stream should be decoded here
@@ -522,8 +523,9 @@ class ImageFlow {
 	 *         {@link TransformedImage} to account for EXIF orientation
 	 * @throws IOException if an I/O error occurs during reading or writing
 	 */
-	private Image addImage(final ImageInputStream imageIn, final BufferedImage originalImage,
+	private Image addImage(final ImageInputStream source, final BufferedImage originalImage,
 			final boolean generated) throws IOException {
+		final ImageInputStream imageIn = source == null ? null : PNGChunks.readable(source);
 		var image = originalImage;
 		int orientation = 1;
 		ImageReader ir = null;
