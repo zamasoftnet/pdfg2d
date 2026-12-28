@@ -76,4 +76,17 @@ public class JapaneseBreakingRulesWordTest {
 	public void latin1AndAsciiAreUnchanged() {
 		assertWhole("naïve", "façade", "Straße", "abc123");
 	}
+
+	/** An address breaks after a hyphen before a percent sign, not before a closing or separating mark (2026-12-29). */
+	@Test
+	public void marksAfterHyphen() {
+		for (final char c : "%&#@*(a漢".toCharArray()) {
+			assertFalse(RULES.atomic('-', c), String.valueOf(c));
+		}
+		for (final char c : ",.;:!?/)\"'".toCharArray()) {
+			assertTrue(RULES.atomic('-', c), String.valueOf(c));
+		}
+		assertTrue(RULES.atomic('/', '%'));
+		assertTrue(RULES.atomic('8', '%'));
+	}
 }

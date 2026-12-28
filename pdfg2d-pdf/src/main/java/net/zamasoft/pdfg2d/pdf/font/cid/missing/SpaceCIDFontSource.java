@@ -34,23 +34,6 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 			case 0x001D:
 			case 0x001E:
 			case 0x001F:
-				// Zero-width spaces
-			case 0x200B:
-			case 0x200C:
-			case 0x200D:
-			case 0x200E:
-			case 0x200F:
-			case 0x202A:
-			case 0x202B:
-			case 0x202C:
-			case 0x202D:
-			case 0x202E:
-			case 0x2060:
-			case 0x2061:
-			case 0x2062:
-			case 0x2063:
-			case 0x2064:
-			case 0xFEFF:
 				// Space characters
 			case 0x007F:
 			case 0x0020:
@@ -77,9 +60,24 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 			case 0x3000:
 				return true;
 		}
-		// Variation selectors (2026-12-05): when no font has the variant, the base character stands alone, as in a
-		// browser. The VS16 after an emoji (U+2764 U+FE0F) was drawn as a box of its own
-		return Graphemes.selector(c);
+		return isIgnorable(c);
+	}
+
+	/**
+	 * The characters that Unicode asks to show as nothing where no font has them (Default_Ignorable_Code_Point, without
+	 * the soft hyphen). A variation selector: the VS16 after an emoji (U+2764 U+FE0F) was a box of its own (2026-12-05).
+	 * The bidi isolates, the grapheme joiner and the tags, six of which follow the black flag of Scotland: their boxes
+	 * pushed the footer of datatables.net off the paper (2026-12-29).
+	 */
+	private static boolean isIgnorable(final int c) {
+		if (c < 0x034F) {
+			return false;
+		}
+		return c == 0x034F || c == 0x061C || c == 0x115F || c == 0x1160 || c == 0x17B4 || c == 0x17B5
+				|| c >= 0x180B && c <= 0x180F || c >= 0x200B && c <= 0x200F || c >= 0x202A && c <= 0x202E
+				|| c >= 0x2060 && c <= 0x206F || c == 0x3164 || Graphemes.selector(c) || c == 0xFEFF || c == 0xFFA0
+				|| c >= 0xFFF0 && c <= 0xFFF8 || c >= 0x1BCA0 && c <= 0x1BCA3 || c >= 0x1D173 && c <= 0x1D17A
+				|| c >= 0xE0000 && c <= 0xE0FFF;
 	}
 
 	/**

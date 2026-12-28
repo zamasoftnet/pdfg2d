@@ -222,8 +222,17 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 		return CharacterSet.NOTHING;
 	}
 
+	/**
+	 * Marks that a line may start with after a hyphen, though they end no word: a printed address of
+	 * {@code -%D8%A7-%D9%84} was one word, wider than the paper (2026-12-29, measured round 145, footballi.net).
+	 */
+	private static final String AFTER_HYPHEN = "%&#@*";
+
 	@Override
 	public boolean atomic(final char c1, final char c2) {
+		if (c1 == '-' && AFTER_HYPHEN.indexOf(c2) != -1) {
+			return false;
+		}
 		return noBreak(c1) || noBreak(c2) || this.requiresAfter(c1).contains(c2) || this.requiresBefore(c2).contains(c1);
 	}
 
