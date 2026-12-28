@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.ColorConvertOp;
 import java.awt.image.ComponentColorModel;
 import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferByte;
 import java.awt.image.Raster;
 import java.util.HashMap;
 import java.util.Map;
@@ -163,7 +164,7 @@ public final class ColorConverter {
 		new ColorConvertOp(sourceColorSpace, this.cmykColorSpace, null).filter(source, converted);
 		if (this.inkLimit > 0) {
 			final var bands = raster.getNumBands();
-			final var samples = ((java.awt.image.DataBufferByte) raster.getDataBuffer()).getData();
+			final var samples = ((DataBufferByte) raster.getDataBuffer()).getData();
 			final var limit = Math.round(this.inkLimit * 255);
 			final var cmyk = new float[4];
 			for (var i = 0; i + 3 < samples.length; i += bands) {

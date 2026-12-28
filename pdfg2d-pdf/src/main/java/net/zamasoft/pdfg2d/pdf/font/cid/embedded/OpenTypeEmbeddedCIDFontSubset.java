@@ -24,6 +24,7 @@ public final class OpenTypeEmbeddedCIDFontSubset implements Serializable {
 	}
 
 	private final Map<GlyphKey, Integer> glyphs = new HashMap<>();
+	private final Map<String, Integer> sequences = new HashMap<>();
 	private final IntList cidToSourceGid = new IntList(-1);
 	private final IntList cidToShapeFlags = new IntList();
 	private final IntList cidToSemanticVariant = new IntList();
@@ -52,6 +53,11 @@ public final class OpenTypeEmbeddedCIDFontSubset implements Serializable {
 			this.heights.set(0, height);
 			this.origins.set(0, origin);
 		}
+	}
+
+	// Negative variants identify whole clusters without colliding with single Unicode values (2026-12-27).
+	int sequenceVariant(final String chars) {
+		return this.sequences.computeIfAbsent(chars, key -> -1 - this.sequences.size());
 	}
 
 	int register(final int sourceGid, final int shapeFlags, final int semanticVariant, final short width,

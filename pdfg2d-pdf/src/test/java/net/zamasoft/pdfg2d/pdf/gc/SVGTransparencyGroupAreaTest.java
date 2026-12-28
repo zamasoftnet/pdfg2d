@@ -129,9 +129,10 @@ class SVGTransparencyGroupAreaTest {
 				continue;
 			}
 			final double[] box = numbers(body, "/BBox");
-			final double[] matrix = numbers(body, "/Matrix");
+			// Its units are the page's: PDFium mistakes the matrix of a form in a nested pattern (2026-12-27)
+			assertTrue(!body.contains("/Matrix"), body);
 			groups.put(m.group(1), new Group(new Rectangle2D.Double(box[0], box[1], box[2] - box[0], box[3] - box[1]),
-					new AffineTransform(matrix)));
+					new AffineTransform()));
 		}
 		return groups;
 	}

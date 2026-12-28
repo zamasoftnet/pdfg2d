@@ -2,20 +2,28 @@ package net.zamasoft.pdfg2d.pdf.impl;
 
 import java.awt.color.ICC_Profile;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 
 
@@ -26,11 +34,14 @@ import net.zamasoft.pdfg2d.gc.font.FontManager;
 import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.gc.paint.CMYKColor;
 import net.zamasoft.pdfg2d.gc.paint.Color;
+import net.zamasoft.pdfg2d.gc.paint.RGBColor;
+import net.zamasoft.pdfg2d.gc.paint.SpotColor;
 import net.zamasoft.zstream.io.FragmentedOutput;
 import net.zamasoft.zstream.io.util.FragmentOutputAdapter;
 import net.zamasoft.zstream.io.util.PositionTrackingOutput;
 import net.zamasoft.pdfg2d.pdf.Attachment;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
+import net.zamasoft.pdfg2d.pdf.PDFGraphicsOutput;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.PDFNamedGraphicsOutput;
 import net.zamasoft.pdfg2d.pdf.PDFNamedOutput;
@@ -43,6 +54,9 @@ import net.zamasoft.pdfg2d.pdf.PDFWriter;
 import net.zamasoft.pdfg2d.pdf.action.Action;
 import net.zamasoft.pdfg2d.pdf.color.ColorConverter;
 import net.zamasoft.pdfg2d.pdf.font.FontManagerImpl;
+import net.zamasoft.pdfg2d.pdf.form.RadioGroup;
+import net.zamasoft.pdfg2d.pdf.gc.DeferredFormPainter;
+import net.zamasoft.pdfg2d.pdf.gc.PDFGC;
 import net.zamasoft.pdfg2d.pdf.gc.PDFGroupImage;
 import net.zamasoft.pdfg2d.pdf.params.EncryptionParams;
 import net.zamasoft.pdfg2d.pdf.params.OutputIntent;
@@ -50,6 +64,7 @@ import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 import net.zamasoft.pdfg2d.pdf.params.V4EncryptionParams;
 import net.zamasoft.pdfg2d.pdf.params.ViewerPreferences;
 import net.zamasoft.pdfg2d.pdf.util.encryption.Encryption;
+import net.zamasoft.pdfg2d.util.ColorUtils;
 import net.zamasoft.zstream.resolver.Source;
 
 /**
@@ -162,7 +177,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 
 	/** A Form XObject reserved by {@link #createDeferredForm}, painted at close. */
 	private record DeferredForm(ObjectRef ref, String name, double width, double height,
-			net.zamasoft.pdfg2d.pdf.gc.DeferredFormPainter painter) {
+			DeferredFormPainter painter) {
 	}
 
 	private List<DeferredForm> deferredForms = null;
@@ -226,7 +241,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		final ObjectRef ref;
 
 		/** The group as first added: its name, tooltip and flags are the field's. */
-		final net.zamasoft.pdfg2d.pdf.form.RadioGroup group;
+		final RadioGroup group;
 
 		/** The on-value of the selected button, the first one given, or {@code null}. */
 		String selectedValue;
@@ -234,7 +249,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		/** The button widgets in the order they were added. */
 		final List<ObjectRef> kids = new ArrayList<>();
 
-		RadioField(final ObjectRef ref, final net.zamasoft.pdfg2d.pdf.form.RadioGroup group) {
+		RadioField(final ObjectRef ref, final RadioGroup group) {
 			this.ref = ref;
 			this.group = group;
 		}
@@ -252,9 +267,9 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	 * @param group a radio group being added to a page
 	 * @return the document's field for the group's name
 	 */
-	RadioField radioField(final net.zamasoft.pdfg2d.pdf.form.RadioGroup group) {
+	RadioField radioField(final RadioGroup group) {
 		if (this.radioFields == null) {
-			this.radioFields = new java.util.LinkedHashMap<>();
+			this.radioFields = new LinkedHashMap<>();
 		}
 		var field = this.radioFields.get(group.name());
 		if (field == null) {
@@ -303,7 +318,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	 */
 	ObjectRef writeAppearanceStream(final double width, final double height, final String content) throws IOException {
 		final var ref = this.xref.nextObjectRef();
-		final var bytes = content.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+		final var bytes = content.getBytes(StandardCharsets.US_ASCII);
 		final var flow = this.objectsFlow;
 		flow.startObject(ref);
 		flow.startHash();
@@ -443,7 +458,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	/** Writes the PDF header and binary identification comment. */
 	private void writeHeader(final PDFParams.Version pdfVersion) throws IOException {
 		this.mainFlow.write(HEADER);
-		this.mainFlow.write(pdfVersion.baseVersion().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+		this.mainFlow.write(pdfVersion.baseVersion().getBytes(StandardCharsets.US_ASCII));
 		this.mainFlow.lineBreak();
 		// Binary identification comment: four bytes with values above 127
 		// mark the file as binary for transfer tools. Required in practice by
@@ -790,7 +805,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		}
 		return new PDFObjectSink() {
 			@Override
-			public net.zamasoft.pdfg2d.pdf.PDFOutput startObject(final ObjectRef ref) throws IOException {
+			public PDFOutput startObject(final ObjectRef ref) throws IOException {
 				PDFWriterImpl.this.objectsFlow.startObject(ref);
 				return PDFWriterImpl.this.objectsFlow;
 			}
@@ -830,7 +845,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	 * so this also affects production throughput.
 	 * </p>
 	 */
-	private static final java.util.concurrent.ConcurrentMap<String, byte[]> RESOURCE_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final ConcurrentMap<String, byte[]> RESOURCE_CACHE = new ConcurrentHashMap<>();
 
 	/**
 	 * Loads a classpath resource bundled with this library (e.g. a built-in
@@ -943,6 +958,24 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		}
 	}
 
+	/**
+	 * Gives a destination another name.
+	 *
+	 * @param name the other name
+	 * @param id   the name of a fragment that has been added
+	 */
+	public void aliasFragment(final String name, final String id) {
+		final Object destination = this.fragments.getEntry(id);
+		if (destination != null && !this.fragments.containsEntry(name)) {
+			this.fragments.addEntry(name, destination);
+		}
+	}
+
+	/** Forgets URI lookups between inputs without removing images used by preceding pages (2026-12-27). */
+	public void clearImageURIs() {
+		this.images.clearImageURIs();
+	}
+
 	@Override
 	public Image loadImage(final Source source) throws IOException {
 		return this.images.loadImage(source);
@@ -1044,7 +1077,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		// reach the file: the output is raw, so the keys cannot be checked as
 		// they are written (2026-10-07).
 		final var version = this.params.version();
-		final var buffer = version.isPdfX() ? new java.io.ByteArrayOutputStream() : null;
+		final var buffer = version.isPdfX() ? new ByteArrayOutputStream() : null;
 		return new PDFNamedOutput(buffer != null ? buffer : gsOut, this.params.platformEncoding()) {
 			{
 				this.setPrecision(PDFWriterImpl.this.params.precision());
@@ -1071,9 +1104,6 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	}
 
 	public PDFGroupImage createGroupImage(final double width, final double height) throws IOException {
-		if (this.params.version().v < PDFParams.Version.V_1_4.v) {
-			throw new UnsupportedOperationException("Form Type 1 Group feature requires PDF >= 1.4.");
-		}
 		final var imageRef = this.xref.nextObjectRef();
 		final var name = this.addResource("XObject", "T", imageRef);
 
@@ -1092,8 +1122,8 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		objectsFlow.writeInt(1);
 		objectsFlow.lineBreak();
 
-		// PDF/A-1 and PDF/X-1a forbid transparency, including transparency
-		// group XObjects; emit a plain Form XObject there instead. Alpha and
+		// PDF 1.3 has no transparency, and PDF/A-1 and PDF/X-1a forbid it, including
+		// transparency group XObjects; emit a plain Form XObject there instead. Alpha and
 		// soft masks are suppressed for these targets elsewhere, so the group
 		// semantics are not needed.
 		if (this.params.version().allowsTransparency()) {
@@ -1111,33 +1141,8 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 				this.defaultRGBProfileRef());
 		objectsFlow.lineBreak();
 
-		// Convert coordinate system from PDF default (bottom-left) to user default
-		// (top-left).
-		//
-		// The scale factors are RECIPROCALS of the page size, so they must not
-		// be written at the coordinate precision used for content streams:
-		// 1/595.28 = 0.00168 rounds to 0 at 1-2 decimals and the matrix
-		// degenerates to [0 0 0 0 0 0], which is not invertible. Readers then
-		// report the page as damaged (Adobe Reader: "There was an error on this
-		// page") and the group renders as nothing. Raise the precision for this
-		// array only, then restore it.
-		final int savedPrecision = objectsFlow.getPrecision();
-		objectsFlow.setPrecision(12);
-		try {
-			objectsFlow.writeName("Matrix");
-			objectsFlow.startArray();
-			objectsFlow.writeReal(1.0 / width);
-			objectsFlow.writeReal(0);
-			objectsFlow.writeReal(0);
-			objectsFlow.writeReal(1.0 / height);
-			objectsFlow.writeReal(0);
-			objectsFlow.writeReal(0);
-			objectsFlow.endArray();
-		} finally {
-			objectsFlow.setPrecision(savedPrecision);
-		}
-		objectsFlow.lineBreak();
-
+		// No /Matrix: PDFium leaves the one of a form in the patterns inside a tile of it. Scaled to the unit square like
+		// an image, a gradient under a border had one color in a box with an opacity (2026-12-27).
 		objectsFlow.writeName("BBox");
 		objectsFlow.startArray();
 		objectsFlow.writeInt(0);
@@ -1157,7 +1162,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	}
 
 	public String createDeferredForm(final double width, final double height,
-			final net.zamasoft.pdfg2d.pdf.gc.DeferredFormPainter painter) throws IOException {
+			final DeferredFormPainter painter) throws IOException {
 		final var ref = this.xref.nextObjectRef();
 		final var name = this.addResource("XObject", "T", ref);
 		if (this.deferredForms == null) {
@@ -1201,9 +1206,9 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 
 			final var image = new PDFGroupImageImpl(this, contentOut, contentFlow, resourceFlow, form.width(),
 					form.height(), form.name(), form.ref(), bboxFlow);
-			var bounds = form.painter().paint(new net.zamasoft.pdfg2d.pdf.gc.PDFGC(image));
+			var bounds = form.painter().paint(new PDFGC(image));
 			if (bounds == null) {
-				bounds = new java.awt.geom.Rectangle2D.Double(0, 0, form.width(), form.height());
+				bounds = new Rectangle2D.Double(0, 0, form.width(), form.height());
 			}
 			// Top-left page coordinates to the form's PDF space (origin at the
 			// bottom-left of the reserved rectangle; no /Matrix)
@@ -1222,7 +1227,12 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 
 	public PDFNamedGraphicsOutput createTilingPattern(final double width, final double height, final double pageHeight,
 			final AffineTransform at) throws IOException {
-		// Pattern Object
+		return this.createTilingPattern(width, height, pageHeight, at, 0);
+	}
+
+	/** Paint past cell boundaries so rounded tile clips do not expose seams (2026-12-27). */
+	public PDFNamedGraphicsOutput createTilingPattern(final double width, final double height, final double pageHeight,
+			final AffineTransform at, final double bleed) throws IOException {
 		final var patternRef = this.xref.nextObjectRef();
 		final var name = this.addResource("Pattern", "P", patternRef);
 
@@ -1263,25 +1273,25 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 			flatMatrix[0] = 1.0; // scx
 			flatMatrix[3] = 1.0; // scy
 		}
-		// The scale and shear at the precision of a cm coefficient: rounded to 2 places, 0.625 became 0.63 and the
-		// tiles drifted from their phase (2026-12-08, real-site round 22, extension.unh.edu: a repeated SVG icon
-		// showed the lower half of one tile above a whole one)
-		objectsFlow.writeRealCoefficient(flatMatrix[0]); // scx
-		objectsFlow.writeRealCoefficient(flatMatrix[1]); // shy
-		objectsFlow.writeRealCoefficient(flatMatrix[2]); // shx
-		objectsFlow.writeRealCoefficient(flatMatrix[3]); // scy
-		objectsFlow.writeReal(flatMatrix[4]); // tx
+		final boolean turned = flatMatrix[1] != 0 || flatMatrix[2] != 0;
+		if (turned) {
+			// The tile's own y runs up, too: mirrored on both sides (2026-12-26). The matrix was written as it is and a
+			// turned or slanted pattern leaned to the other side
+			final var mirrored = new AffineTransform(1, 0, 0, -1, 0, pageHeight);
+			mirrored.concatenate(at);
+			mirrored.concatenate(new AffineTransform(1, 0, 0, -1, 0, height));
+			mirrored.getMatrix(flatMatrix);
+		}
 		// ty: pattern space is anchored at the page's bottom-left while user
 		// space is top-left, so the Y translation is mirrored. The extra
 		// (pageHeight mod tile height) keeps the tile grid phase-aligned with
 		// the top edge, so the first visible tile row is not clipped.
-		// A matrix with no vertical scale (a pattern turned a quarter: Inkscape's
-		// filters.svg, 2026-11-28) has no such period: pageHeight % 0 was NaN,
-		// written into the PDF. Taking whole tiles off changes nothing, so then
-		// the plain mirror is written.
+		// A matrix with no vertical scale has no such period.
 		final double period = height * flatMatrix[3];
-		objectsFlow.writeReal(-flatMatrix[5]
-				+ (period != 0 && Double.isFinite(period) ? pageHeight % period : pageHeight));
+		if (!turned) {
+			flatMatrix[5] = -flatMatrix[5] + (period != 0 && Double.isFinite(period) ? pageHeight % period : pageHeight);
+		}
+		PDFGraphicsOutput.writeMatrix(objectsFlow, flatMatrix);
 		objectsFlow.endArray();
 		objectsFlow.lineBreak();
 
@@ -1289,17 +1299,19 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		objectsFlow.startArray();
 		objectsFlow.writeInt(0);
 		objectsFlow.writeReal(0);
-		objectsFlow.writeReal(width);
-		objectsFlow.writeReal(height);
+		// PDFium steps by whole pixels where the box is as large as the step: the eleventh tile of a logo stood 5pt off,
+		// cut at its top (2026-12-27)
+		objectsFlow.writeRealCoefficient(bleed > 0 ? width + bleed : width * (1 - 1e-5));
+		objectsFlow.writeRealCoefficient(bleed > 0 ? height + bleed : height * (1 - 1e-5));
 		objectsFlow.endArray();
 		objectsFlow.lineBreak();
 
 		objectsFlow.writeName("XStep");
-		objectsFlow.writeReal(width);
+		objectsFlow.writeRealCoefficient(width);
 		objectsFlow.lineBreak();
 
 		objectsFlow.writeName("YStep");
-		objectsFlow.writeReal(height);
+		objectsFlow.writeRealCoefficient(height);
 		objectsFlow.lineBreak();
 
 		final var patternFlow = objectsFlow.forkFragment();
@@ -1331,15 +1343,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		transform.preConcatenate(new AffineTransform(1, 0, 0, -1, 0, pageHeight));
 		final var flatMatrix = new double[6];
 		transform.getMatrix(flatMatrix);
-		// The scale and shear at the precision of a cm coefficient: rounded to 2 places, 0.625 became 0.63 and the
-		// tiles drifted from their phase (2026-12-08, real-site round 22, extension.unh.edu: a repeated SVG icon
-		// showed the lower half of one tile above a whole one)
-		objectsFlow.writeRealCoefficient(flatMatrix[0]); // scx
-		objectsFlow.writeRealCoefficient(flatMatrix[1]); // shy
-		objectsFlow.writeRealCoefficient(flatMatrix[2]); // shx
-		objectsFlow.writeRealCoefficient(flatMatrix[3]); // scy
-		objectsFlow.writeReal(flatMatrix[4]); // tx
-		objectsFlow.writeReal(flatMatrix[5]); // ty
+		PDFGraphicsOutput.writeMatrix(objectsFlow, flatMatrix);
 		objectsFlow.endArray();
 		objectsFlow.lineBreak();
 
@@ -1351,6 +1355,35 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		objectsFlow.endHash();
 		objectsFlow.endObject();
 
+		return this.openShading(shadingRef, name);
+	}
+
+	/** A shading invoked directly by sh in a tiling pattern (2026-12-27). */
+	public PDFNamedOutput createShading() throws IOException {
+		final var ref = this.xref.nextObjectRef();
+		return this.openShading(ref, this.addResource("Shading", "Sh", ref));
+	}
+
+	@FunctionalInterface
+	public interface FunctionWriter {
+		void write(PDFOutput out) throws IOException;
+	}
+
+	/** Write one function for all segments of a periodic shading (2026-12-27). */
+	public ObjectRef createFunction(final FunctionWriter function) throws IOException {
+		final var ref = this.xref.nextObjectRef();
+		this.objectsFlow.startObject(ref);
+		// Rounding to page precision merges adjacent stops at a hard color change (2026-12-27).
+		final var out = new PDFOutput(this.objectsFlow, this.params.platformEncoding());
+		out.setPrecision(Math.max(6, this.params.precision()));
+		function.write(out);
+		out.flush();
+		this.objectsFlow.endObject();
+		return ref;
+	}
+
+	private PDFNamedOutput openShading(final ObjectRef shadingRef, final String name) throws IOException {
+		final var objectsFlow = this.objectsFlow;
 		objectsFlow.startObject(shadingRef);
 		objectsFlow.startHash();
 		return new PDFNamedOutput(objectsFlow, this.params.platformEncoding()) {
@@ -1412,9 +1445,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		transform.preConcatenate(new AffineTransform(1, 0, 0, -1, 0, pageHeight));
 		final var flatMatrix = new double[6];
 		transform.getMatrix(flatMatrix);
-		for (final double value : flatMatrix) {
-			flow.writeReal(value);
-		}
+		PDFGraphicsOutput.writeMatrix(flow, flatMatrix);
 		flow.endArray();
 		flow.lineBreak();
 		flow.writeName("Shading");
@@ -1557,7 +1588,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 
 	private Color alignAlternate(final Color alternate) throws IOException {
 		var alt = switch (this.params.effectiveColorMode()) {
-			case GRAY -> net.zamasoft.pdfg2d.util.ColorUtils.toGray(alternate);
+			case GRAY -> ColorUtils.toGray(alternate);
 			case CMYK -> this.toCMYK(alternate);
 			default -> alternate;
 		};
@@ -1568,8 +1599,8 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 							|| this.params.effectiveColorMode() == PDFParams.ColorMode.CMYK ? 4 : 3);
 			alt = switch (components) {
 				case 4 -> this.toCMYK(alt);
-				case 1 -> net.zamasoft.pdfg2d.util.ColorUtils.toGray(alt);
-				default -> net.zamasoft.pdfg2d.gc.paint.RGBColor.create(alt.getRed(), alt.getGreen(),
+				case 1 -> ColorUtils.toGray(alt);
+				default -> RGBColor.create(alt.getRed(), alt.getGreen(),
 						alt.getBlue());
 			};
 		}
@@ -1613,7 +1644,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	}
 
 	@Override
-	public String useSeparation(final String colorantName, final net.zamasoft.pdfg2d.gc.paint.Color alternate)
+	public String useSeparation(final String colorantName, final Color alternate)
 			throws IOException {
 		final var alt = this.alignAlternate(alternate);
 		if (this.separationNames == null) {
@@ -1697,7 +1728,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	}
 
 	@Override
-	public String useDeviceN(final net.zamasoft.pdfg2d.gc.paint.SpotColor[] colorants) throws IOException {
+	public String useDeviceN(final SpotColor[] colorants) throws IOException {
 		final var keyBuilder = new StringBuilder();
 		for (final var colorant : colorants) {
 			keyBuilder.append(colorant.name()).append((char) 0);
@@ -1705,7 +1736,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		final var key = keyBuilder.toString();
 		// Align each alternate with the process space, then bring all of them
 		// to one common space (CMYK when mixed) for the tint transform range.
-		final var alts = new net.zamasoft.pdfg2d.gc.paint.Color[colorants.length];
+		final var alts = new Color[colorants.length];
 		var mixed = false;
 		for (var i = 0; i < colorants.length; ++i) {
 			alts[i] = this.alignAlternate(colorants[i].alternate());
@@ -1770,7 +1801,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 			for (var i = 0; i < n; ++i) {
 				final var component = alts[i].getComponent(j);
 				final var coefficient = complement
-						? 1 - (j == 0 && alts[i].getColorType() == net.zamasoft.pdfg2d.gc.paint.Color.Type.GRAY
+						? 1 - (j == 0 && alts[i].getColorType() == Color.Type.GRAY
 								? alts[i].getComponent(0)
 								: switch (j) {
 									case 0 -> alts[i].getRed();
@@ -1797,7 +1828,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 			ps.append("pop ");
 		}
 		ps.append("\n}");
-		final var program = ps.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+		final var program = ps.toString().getBytes(StandardCharsets.US_ASCII);
 
 		final var funcRef = this.xref.nextObjectRef();
 		final var flow = this.objectsFlow;
@@ -1866,7 +1897,7 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 
 	@Override
 	public String createLuminositySoftMask(final String shadingPatternName, final double width, final double height,
-			final java.awt.geom.AffineTransform ctm) throws IOException {
+			final AffineTransform ctm) throws IOException {
 		if (!this.params.version().allowsTransparency()) {
 			throw new UnsupportedOperationException(
 					"Soft masks require transparency support (PDF 1.4+, not PDF/A-1 or PDF/X-1a).");
@@ -1892,11 +1923,11 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		objectsFlow.writeInt(1);
 		objectsFlow.lineBreak();
 		// The page in the space in effect when the ExtGState is set
-		java.awt.geom.Rectangle2D area = new java.awt.geom.Rectangle2D.Double(0, 0, width, height);
+		Rectangle2D area = new Rectangle2D.Double(0, 0, width, height);
 		if (ctm != null && !ctm.isIdentity()) {
 			try {
 				area = ctm.createInverse().createTransformedShape(area).getBounds2D();
-			} catch (final java.awt.geom.NoninvertibleTransformException e) {
+			} catch (final NoninvertibleTransformException e) {
 				// Nothing is painted under a singular matrix
 			}
 		}
@@ -2156,8 +2187,8 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 		// writing stays the primary exception and a failure while closing is added as suppressed (until
 		// 2026-10-04 the font manager was closed after the finally, so it was skipped when writing or
 		// closing the output failed, and a failing builder.close() hid the writing exception)
-		try (final java.io.Closeable fonts = this::closeFontManager;
-				final java.io.Closeable output = this.builder::close) {
+		try (final Closeable fonts = this::closeFontManager;
+				final Closeable output = this.builder::close) {
 			this.paintDeferredForms();
 
 			// Meta Info
@@ -2418,9 +2449,19 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	}
 
 	private void closeFontManager() {
-		if (this.fontManager != null) {
-			this.fontManager.close();
+		final FontManagerImpl fonts = this.fontManager;
+		this.fontManager = null;
+		if (fonts != null) {
+			fonts.close();
 		}
+	}
+
+	/**
+	 * Gives up an output that is not finished: the copies of the document's fonts are deleted. Does nothing after
+	 * {@link #close()} (2026-12-28).
+	 */
+	public void discard() {
+		this.closeFontManager();
 	}
 
 

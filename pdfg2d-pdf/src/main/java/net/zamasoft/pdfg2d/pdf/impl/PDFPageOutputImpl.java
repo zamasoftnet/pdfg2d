@@ -2,18 +2,34 @@ package net.zamasoft.pdfg2d.pdf.impl;
 
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
+import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.PDFOutput;
 
 import net.zamasoft.pdfg2d.pdf.PDFPageOutput;
 import net.zamasoft.pdfg2d.pdf.PDFWriter;
+import net.zamasoft.pdfg2d.pdf.StructureOrder;
+import net.zamasoft.pdfg2d.pdf.StructureRef;
 import net.zamasoft.pdfg2d.pdf.annot.Annot;
+import net.zamasoft.pdfg2d.pdf.annot.LinkAnnot;
+import net.zamasoft.pdfg2d.pdf.form.CheckBoxField;
+import net.zamasoft.pdfg2d.pdf.form.ChoiceField;
+import net.zamasoft.pdfg2d.pdf.form.FormField;
+import net.zamasoft.pdfg2d.pdf.form.PushButtonField;
+import net.zamasoft.pdfg2d.pdf.form.RadioGroup;
+import net.zamasoft.pdfg2d.pdf.form.TextField;
+import net.zamasoft.pdfg2d.pdf.gc.PDFGC;
 import net.zamasoft.pdfg2d.pdf.params.PDFParams;
+import net.zamasoft.pdfg2d.util.ReadingOrder;
 
 /**
  * Implementation of a PDF page output. This class manages the page content
@@ -138,6 +154,35 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	}
 
 	@Override
+	public boolean isTagged() {
+		return this.getPDFWriterImpl().structure != null;
+	}
+
+	@Override
+	public void beginStructPart(final String role) {
+		this.getPDFWriterImpl().structure.beginPart(role);
+	}
+
+	@Override
+	public void endStructPart() {
+		this.getPDFWriterImpl().structure.endContent();
+	}
+
+	@Override
+	public ReadingOrder structPositions() {
+		final var structure = this.getPDFWriterImpl().structure;
+		return structure == null ? null : structure.positions();
+	}
+
+	@Override
+	public void moveStructElementLast(final StructureRef element) {
+		final var structure = this.getPDFWriterImpl().structure;
+		if (structure != null) {
+			structure.moveLast(element);
+		}
+	}
+
+	@Override
 	public boolean beginArtifact() throws IOException {
 		if (this.getPDFWriterImpl().structure == null) {
 			return false;
@@ -177,20 +222,26 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	}
 
 	@Override
-	public net.zamasoft.pdfg2d.pdf.StructureRef declareStructElement(
-			final net.zamasoft.pdfg2d.pdf.StructureRef parent, final String role, final String scope) {
+	public StructureRef declareStructElement(
+			final StructureRef parent, final String role, final String scope) {
 		final var structure = this.getPDFWriterImpl().structure;
 		return structure != null ? structure.declare(parent, role, scope) : null;
 	}
 
 	@Override
-	public void beginStructContent(final net.zamasoft.pdfg2d.pdf.StructureRef target) {
+	public StructureRef structPlace(final StructureRef parent) {
+		final var structure = this.getPDFWriterImpl().structure;
+		return structure != null ? structure.place(parent) : null;
+	}
+
+	@Override
+	public void beginStructContent(final StructureRef target) {
 		this.beginStructContent(target, null);
 	}
 
 	@Override
-	public void beginStructContent(final net.zamasoft.pdfg2d.pdf.StructureRef target,
-			final net.zamasoft.pdfg2d.pdf.StructureOrder order) {
+	public void beginStructContent(final StructureRef target,
+			final StructureOrder order) {
 		final var structure = this.getPDFWriterImpl().structure;
 		if (structure != null) {
 			// A null or foreign target leaves routing/order untouched but still
@@ -248,7 +299,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	public void addAnnotation(final Annot annot) throws IOException {
 		final var pdfWriterImpl = this.getPDFWriterImpl();
 		final var params = pdfWriterImpl.getParams();
-		if (params.version().isPdfXOnPdf14() && annot instanceof net.zamasoft.pdfg2d.pdf.annot.LinkAnnot link
+		if (params.version().isPdfXOnPdf14() && annot instanceof LinkAnnot link
 				&& link.getURI() != null && !link.getURI().toString().startsWith("#")) {
 			// PDF/X-1a:2003 and PDF/X-3:2003 (6.13, 6.14) forbid the /URI action
 			// of a link wherever it sits; only internal /Dest links are written.
@@ -287,8 +338,8 @@ class PDFPageOutputImpl extends PDFPageOutput {
 			if (params.version().isPdfXOnPdf14()) {
 				// Any Annot subclass may write an action; read the body back and
 				// allow only in-document GoTo actions (2026-10-07)
-				final var buffer = new java.io.ByteArrayOutputStream();
-				final var raw = new net.zamasoft.pdfg2d.pdf.PDFOutput(buffer, params.platformEncoding());
+				final var buffer = new ByteArrayOutputStream();
+				final var raw = new PDFOutput(buffer, params.platformEncoding());
 				raw.setPrecision(params.precision());
 				annot.writeTo(raw, this);
 				raw.flush();
@@ -319,7 +370,8 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	}
 
 	@Override
-	public void addFormField(final net.zamasoft.pdfg2d.pdf.form.FormField field) throws IOException {
+	public void addFormField(final FormField field,
+			final Consumer<GC> appearance) throws IOException {
 		final var writer = this.getPDFWriterImpl();
 		if (writer.getParams().version().isPdfX()) {
 			throw new UnsupportedOperationException("Form fields are not allowed in PDF/X.");
@@ -345,21 +397,24 @@ class PDFPageOutputImpl extends PDFPageOutput {
 		final var structure = writer.structure;
 		final var structParent = (structure != null) ? structure.associateAnnotation(this, fieldRef) : -1;
 
+		final ObjectRef normal = this.appearance(w, h, appearance);
 		// Checkbox appearance streams are written before the field object.
-		net.zamasoft.pdfg2d.pdf.ObjectRef onRef = null, offRef = null;
-		if (field instanceof net.zamasoft.pdfg2d.pdf.form.CheckBoxField) {
-			offRef = writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
+		ObjectRef onRef = null, offRef = null;
+		if (field instanceof CheckBoxField cb) {
+			offRef = normal != null && !cb.checked() ? normal
+					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
 			final double i = 3;
-			onRef = writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
+			onRef = normal != null && cb.checked() ? normal
+					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
 					+ fmt(i) + " " + fmt(i) + " m " + fmt(w - i) + " " + fmt(h - i) + " l "
 					+ fmt(i) + " " + fmt(h - i) + " m " + fmt(w - i) + " " + fmt(i) + " l S Q");
 		}
-		final boolean needsAppearances = field instanceof net.zamasoft.pdfg2d.pdf.form.TextField
-				|| field instanceof net.zamasoft.pdfg2d.pdf.form.ChoiceField;
+		final boolean needsAppearances = field instanceof TextField
+				|| field instanceof ChoiceField;
 		if (needsAppearances) {
 			writer.helvFontRef(); // ensure /Helv is in /DR
 		}
-		writer.addAcroFormField(fieldRef, needsAppearances);
+		writer.addAcroFormField(fieldRef, needsAppearances && normal == null);
 
 		try (final var flow = writer.objectsFlow.forkFragment()) {
 			flow.startObject(fieldRef);
@@ -392,14 +447,33 @@ class PDFPageOutputImpl extends PDFPageOutput {
 				flow.writeInt(structParent);
 				flow.lineBreak();
 			}
+			if (normal != null && onRef == null) {
+				flow.writeName("AP");
+				flow.startHash();
+				flow.writeName("N");
+				flow.writeObjectRef(normal);
+				flow.endHash();
+			}
 			this.writeFieldBody(flow, field, w, h, onRef, offRef);
 			flow.endHash();
 			flow.endObject();
 		}
 	}
 
+	private ObjectRef appearance(final double width, final double height,
+			final Consumer<GC> painter) throws IOException {
+		if (painter == null) {
+			return null;
+		}
+		try (final var form = this.getPDFWriterImpl().createGroupImage(width, height)) {
+			painter.accept(new PDFGC(form));
+			return form.getObjectRef();
+		}
+	}
+
 	@Override
-	public void addRadioGroup(final net.zamasoft.pdfg2d.pdf.form.RadioGroup group) throws IOException {
+	public void addRadioGroup(final RadioGroup group,
+			final BiConsumer<Integer, GC> appearance) throws IOException {
 		final var writer = this.getPDFWriterImpl();
 		if (writer.getParams().version().isPdfX()) {
 			throw new UnsupportedOperationException("Form fields are not allowed in PDF/X.");
@@ -423,7 +497,9 @@ class PDFPageOutputImpl extends PDFPageOutput {
 		}
 		final var parentRef = field.ref;
 
+		int index = 0;
 		for (final var button : group.buttons()) {
+			final int position = index++;
 			final var rect = button.rect();
 			final double llx = rect.getX();
 			final double lly = this.height - (rect.getY() + rect.getHeight());
@@ -433,10 +509,14 @@ class PDFPageOutputImpl extends PDFPageOutput {
 			final double h = rect.getHeight();
 			final var on = (button.onValue() != null && !button.onValue().isEmpty()) ? button.onValue() : "On";
 
-			// Off: an empty ring; On: the ring with a filled centre.
-			final var offRef = writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
+			final boolean selected = on.equals(field.selectedValue);
+			final ObjectRef normal = this.appearance(w, h,
+					appearance == null ? null : gc -> appearance.accept(position, gc));
+			final var offRef = normal != null && !selected ? normal
+					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
 			final double i = 3;
-			final var onRef = writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
+			final var onRef = normal != null && selected ? normal
+					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
 					+ fmt(i) + " " + fmt(i) + " " + fmt(w - 2 * i) + " " + fmt(h - 2 * i) + " re f Q");
 
 			final var kidRef = writer.xref.nextObjectRef();
@@ -445,7 +525,6 @@ class PDFPageOutputImpl extends PDFPageOutput {
 			this.annotsFlow.writeObjectRef(kidRef);
 			final var structParent = (structure != null) ? structure.associateAnnotation(this, kidRef) : -1;
 
-			final boolean selected = on.equals(field.selectedValue);
 			try (final var flow = writer.objectsFlow.forkFragment()) {
 				flow.startObject(kidRef);
 				flow.startHash();
@@ -528,14 +607,14 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	}
 
 	private static String fmt(final double v) {
-		return String.format(java.util.Locale.US, "%.2f", v);
+		return String.format(Locale.US, "%.2f", v);
 	}
 
 	/** Field flags (ISO 32000 table 227/228/230). */
 	private static final int FF_READONLY = 1 << 0, FF_REQUIRED = 1 << 1, FF_RADIO = 1 << 15, FF_PUSHBUTTON = 1 << 16,
-			FF_MULTILINE = 1 << 12, FF_COMBO = 1 << 17;
+			FF_MULTILINE = 1 << 12, FF_COMBO = 1 << 17, FF_MULTISELECT = 1 << 21;
 
-	private void writeFieldBody(final PDFOutput flow, final net.zamasoft.pdfg2d.pdf.form.FormField field,
+	private void writeFieldBody(final PDFOutput flow, final FormField field,
 			final double w, final double h, final ObjectRef onRef, final ObjectRef offRef) throws IOException {
 		int ff = 0;
 		if (field.readOnly()) {
@@ -545,7 +624,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 			ff |= FF_REQUIRED;
 		}
 		switch (field) {
-			case net.zamasoft.pdfg2d.pdf.form.TextField tf -> {
+			case TextField tf -> {
 				flow.writeName("FT");
 				flow.writeName("Tx");
 				if (tf.multiline()) {
@@ -564,7 +643,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 					flow.lineBreak();
 				}
 			}
-			case net.zamasoft.pdfg2d.pdf.form.CheckBoxField cb -> {
+			case CheckBoxField cb -> {
 				flow.writeName("FT");
 				flow.writeName("Btn");
 				if (cb.radio()) {
@@ -587,7 +666,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 				flow.endHash();
 				flow.lineBreak();
 			}
-			case net.zamasoft.pdfg2d.pdf.form.ChoiceField ch -> {
+			case ChoiceField ch -> {
 				flow.writeName("FT");
 				flow.writeName("Ch");
 				if (ch.combo()) {
@@ -613,13 +692,29 @@ class PDFPageOutputImpl extends PDFPageOutput {
 				}
 				flow.endArray();
 				flow.lineBreak();
-				if (ch.selected() != null) {
+				if (ch.selectedIndices() != null) {
+					// /I distinguishes options even when their export values coincide (2026-12-27).
+					ff |= FF_MULTISELECT;
+					flow.writeName("V");
+					flow.startArray();
+					for (final int index : ch.selectedIndices()) {
+						flow.writeUTF16((exports == null ? ch.options() : exports).get(index));
+					}
+					flow.endArray();
+					flow.writeName("I");
+					flow.startArray();
+					for (final int index : ch.selectedIndices()) {
+						flow.writeInt(index);
+					}
+					flow.endArray();
+					flow.lineBreak();
+				} else if (ch.selected() != null) {
 					flow.writeName("V");
 					flow.writeUTF16(ch.selected());
 					flow.lineBreak();
 				}
 			}
-			case net.zamasoft.pdfg2d.pdf.form.PushButtonField pb -> {
+			case PushButtonField pb -> {
 				flow.writeName("FT");
 				flow.writeName("Btn");
 				ff |= FF_PUSHBUTTON;
@@ -664,6 +759,12 @@ class PDFPageOutputImpl extends PDFPageOutput {
 			this.getPDFWriterImpl().outline.startBookmark(this.pageRef, title, this.height, location.getX(),
 					location.getY());
 		}
+	}
+
+	@Override
+	public Consumer<String> bookmarkTitleUpdater() {
+		final var outline = this.getPDFWriterImpl().outline;
+		return outline == null ? null : outline.bookmarkTitleUpdater();
 	}
 
 	/**

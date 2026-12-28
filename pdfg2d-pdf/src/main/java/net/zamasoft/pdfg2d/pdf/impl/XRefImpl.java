@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.DeflaterOutputStream;
 
 import net.zamasoft.zstream.io.FragmentedOutput.PositionInfo;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
@@ -284,7 +285,7 @@ class XRefImpl implements XRef {
 	/** Deflates the given bytes in memory. */
 	private static byte[] deflate(final byte[] data) throws IOException {
 		final var buff = new ByteArrayOutputStream(data.length / 2 + 32);
-		try (final var out = new java.util.zip.DeflaterOutputStream(buff)) {
+		try (final var out = new DeflaterOutputStream(buff)) {
 			out.write(data);
 		}
 		return buff.toByteArray();

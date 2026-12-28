@@ -8,6 +8,10 @@ import java.awt.font.TextAttribute;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.io.Serializable;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
 
 import net.zamasoft.pdfg2d.font.AbstractFontSource;
 import net.zamasoft.pdfg2d.font.BBox;
@@ -43,16 +47,16 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 	 * in Japanese, and only the name in the default locale was registered, so a document asking for the Japanese name
 	 * found no font.
 	 */
-	private static final java.util.Locale[] NAME_LOCALES = { java.util.Locale.ENGLISH, java.util.Locale.JAPANESE,
-			java.util.Locale.SIMPLIFIED_CHINESE, java.util.Locale.TRADITIONAL_CHINESE, java.util.Locale.KOREAN };
+	private static final Locale[] NAME_LOCALES = { Locale.ENGLISH, Locale.JAPANESE,
+			Locale.SIMPLIFIED_CHINESE, Locale.TRADITIONAL_CHINESE, Locale.KOREAN };
 
 	public SystemCIDFontSource(Font awtFont) {
 		this.awtFont = awtFont = awtFont.deriveFont(1000f);
 		this.fontName = awtFont.getFontName();
-		final java.util.Set<String> names = new java.util.LinkedHashSet<>();
+		final Set<String> names = new LinkedHashSet<>();
 		names.add(awtFont.getFamily());
 		names.add(awtFont.getPSName());
-		for (final java.util.Locale locale : NAME_LOCALES) {
+		for (final Locale locale : NAME_LOCALES) {
 			names.add(awtFont.getFamily(locale));
 		}
 		for (final String family : names.toArray(new String[0])) {
@@ -100,7 +104,7 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 	 * BIZ UDMincho Medium), and AWT gives that name, not the typographic family the faces share: 游明朝 in bold took
 	 * the regular face, and BIZ UDMincho, which has only a medium face, was not found at all.
 	 */
-	private static final java.util.Set<String> WEIGHT_WORDS = java.util.Set.of("thin", "hairline", "extralight",
+	private static final Set<String> WEIGHT_WORDS = Set.of("thin", "hairline", "extralight",
 			"ultralight", "light", "semilight", "demilight", "medium", "semibold", "demibold", "demi", "bold",
 			"extrabold", "ultrabold", "heavy", "black", "extrablack", "ultrablack");
 
@@ -115,7 +119,7 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 		}
 		final String[] words = family.trim().split("\\s+");
 		final int end = weightWordsStart(words);
-		return end == words.length ? null : String.join(" ", java.util.Arrays.copyOf(words, end));
+		return end == words.length ? null : String.join(" ", Arrays.copyOf(words, end));
 	}
 
 	/** Where the weight words the family name ends with start, the number of words when there are none. */
@@ -135,7 +139,7 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 	}
 
 	private static String styleWord(final String word) {
-		return word.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]", "");
+		return word.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
 	}
 
 	/**
@@ -145,21 +149,21 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 	 * the rest of the family name: "Blackadder ITC" is not black.
 	 */
 	static String styleName(final Font awtFont) {
-		final String full = awtFont.getFontName(java.util.Locale.ENGLISH);
-		final String family = awtFont.getFamily(java.util.Locale.ENGLISH);
+		final String full = awtFont.getFontName(Locale.ENGLISH);
+		final String family = awtFont.getFamily(Locale.ENGLISH);
 		String style = full != null && family != null && full.startsWith(family) ? full.substring(family.length())
 				: "";
 		if (family != null) {
 			final String[] words = family.trim().split("\\s+");
 			final int start = weightWordsStart(words);
-			style = String.join("", java.util.Arrays.copyOfRange(words, start, words.length)) + style;
+			style = String.join("", Arrays.copyOfRange(words, start, words.length)) + style;
 		}
 		if (style.isBlank()) {
 			final String ps = awtFont.getPSName();
 			final int hyphen = ps == null ? -1 : ps.lastIndexOf('-');
 			style = hyphen > 0 ? ps.substring(hyphen + 1) : "";
 		}
-		return style.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]", "");
+		return style.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
 	}
 
 	/** The weight a style name says (Thin 100 … Black 900), 400 when it says none. */

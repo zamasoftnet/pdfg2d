@@ -8,8 +8,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 
 import java.util.List;
 import java.util.Map;
@@ -27,6 +30,7 @@ import net.zamasoft.pdfg2d.gc.font.FontStyle.Weight;
 import net.zamasoft.pdfg2d.gc.font.Panose;
 import net.zamasoft.pdfg2d.pdf.font.cid.embedded.OpenTypeEmbeddedCIDFontSource;
 import net.zamasoft.pdfg2d.pdf.font.cid.identity.OpenTypeCIDIdentityFontSource;
+import net.zamasoft.pdfg2d.util.LongIntLookup;
 
 /**
  * Persistent index for font directory scanning (2026-08-01).
@@ -214,7 +218,7 @@ public final class FontIndex {
 		for (int i = 0; i < selCount; ++i) {
 			selectors[i] = in.readInt();
 		}
-		return new UvsCmapFormat(net.zamasoft.pdfg2d.util.LongIntLookup.fromUnsorted(keys, gids, pairCount),
+		return new UvsCmapFormat(LongIntLookup.fromUnsorted(keys, gids, pairCount),
 				selectors);
 	}
 
@@ -339,8 +343,10 @@ public final class FontIndex {
 		if (!this.dirty || this.file == null) {
 			return;
 		}
-		final File tmp = new File(this.file.getPath() + ".tmp");
+		// A name of its own: managers of several profiles may save to one file at a time (2026-12-28)
+		File tmp = null;
 		try {
+			tmp = File.createTempFile(this.file.getName(), ".tmp", this.file.getAbsoluteFile().getParentFile());
 			try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
 				out.writeInt(MAGIC);
 				out.writeInt(VERSION);
@@ -354,8 +360,8 @@ public final class FontIndex {
 					out.writeInt(entry.numFonts);
 					// cmap/UVS pool deduplicated by identity (through FontFile,
 					// all sources for the same file share the same instances).
-					final java.util.IdentityHashMap<GenericCmapFormat, Integer> cmapToIndex = new java.util.IdentityHashMap<>();
-					final java.util.IdentityHashMap<UvsCmapFormat, Integer> uvsToIndex = new java.util.IdentityHashMap<>();
+					final IdentityHashMap<GenericCmapFormat, Integer> cmapToIndex = new IdentityHashMap<>();
+					final IdentityHashMap<UvsCmapFormat, Integer> uvsToIndex = new IdentityHashMap<>();
 					final List<GenericCmapFormat> cmapPool = new ArrayList<>();
 					final List<UvsCmapFormat> uvsPool = new ArrayList<>();
 					for (final SourceRecord r : entry.sources) {
@@ -381,17 +387,14 @@ public final class FontIndex {
 					}
 				}
 			}
-			if (!tmp.renameTo(this.file)) {
-				// On Windows, renaming over an existing file fails: delete it first.
-				this.file.delete();
-				if (!tmp.renameTo(this.file)) {
-					throw new IOException("rename failed: " + tmp + " -> " + this.file);
-				}
-			}
+			// (The index in place stays if this fails)
+			Files.move(tmp.toPath(), this.file.toPath(), StandardCopyOption.REPLACE_EXISTING);
 			this.dirty = false;
 		} catch (final Exception e) {
 			LOG.log(Level.WARNING, "Failed to save font index " + this.file, e);
-			tmp.delete();
+			if (tmp != null) {
+				tmp.delete();
+			}
 		}
 	}
 
@@ -406,7 +409,7 @@ public final class FontIndex {
 	}
 
 	private static void writeUvs(final DataOutputStream out, final UvsCmapFormat uvs) throws IOException {
-		final net.zamasoft.pdfg2d.util.LongIntLookup lookup = uvs.codeToGlyphId();
+		final LongIntLookup lookup = uvs.codeToGlyphId();
 		out.writeInt(lookup.size());
 		for (int i = 0; i < lookup.size(); ++i) {
 			out.writeLong(lookup.keyAt(i));

@@ -1,8 +1,10 @@
 package net.zamasoft.pdfg2d.pdf;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -258,6 +260,11 @@ public class PDFOutput extends FilterOutputStream {
 	 */
 	public void writeRealExact(final double number) throws IOException {
 		this.spaceBefore();
+		// High zoom and large translations can overflow the scaled integer, even for a small page (2026-12-27).
+		if (Math.abs(number) * this.scale >= Long.MAX_VALUE && Double.isFinite(number)) {
+			this.write(BigDecimal.valueOf(number).stripTrailingZeros().toPlainString());
+			return;
+		}
 		this.buffAllocate(24);
 		this.buffWriteReal(number, false);
 		this.buffFlush();
@@ -285,12 +292,22 @@ public class PDFOutput extends FilterOutputStream {
 	 * @throws IOException if an I/O error occurs
 	 */
 	public void writeRealCoefficient(final double number) throws IOException {
+		// A small scale factor multiplies large drawing coordinates (2026-12-27).
+		if (number != 0 && Math.abs(number) < 0.001) {
+			this.spaceBefore();
+			this.write(BigDecimal.valueOf(number).stripTrailingZeros().toPlainString());
+			return;
+		}
+		this.writeRealExact(number, COEFFICIENT_PRECISION);
+	}
+
+	protected void writeRealExact(final double number, final int digits) throws IOException {
 		final int savedPrecision = this.precision;
-		if (savedPrecision >= COEFFICIENT_PRECISION) {
+		if (savedPrecision >= digits) {
 			this.writeRealExact(number);
 			return;
 		}
-		this.setPrecision(COEFFICIENT_PRECISION);
+		this.setPrecision(digits);
 		try {
 			this.writeRealExact(number);
 		} finally {
@@ -654,7 +671,7 @@ public class PDFOutput extends FilterOutputStream {
 		if (complex) {
 			// Written by writeBytes8, so that an encrypted document encrypts the name like its other strings
 			// (2026-12-24: the hex digits were written here, past the encryption)
-			final var bytes = new java.io.ByteArrayOutputStream();
+			final var bytes = new ByteArrayOutputStream();
 			for (var k = 0; k < elements.length; ++k) {
 				final byte[] name = elements[k].getBytes(encoding);
 				for (final byte d : name) {

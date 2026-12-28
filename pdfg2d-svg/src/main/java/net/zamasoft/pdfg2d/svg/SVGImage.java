@@ -3,11 +3,10 @@ package net.zamasoft.pdfg2d.svg;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
-import java.awt.image.ImagingOpException;
-import java.awt.image.RasterFormatException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.apache.batik.ext.awt.RenderingHintsKeyExt;
 import org.apache.batik.gvt.GraphicsNode;
 
 import net.zamasoft.pdfg2d.gc.GC;
@@ -29,8 +28,11 @@ import net.zamasoft.pdfg2d.gc.image.Image;
  * @author MIYABE Tatsuhiko
  * @since 1.0
  */
-public record SVGImage(GraphicsNode node, double width, double height, Intrinsic intrinsic, ViewBox viewBox)
-		implements Image {
+public record SVGImage(GraphicsNode node, double width, double height, Intrinsic intrinsic, ViewBox viewBox,
+		String title) implements Image {
+	public SVGImage(GraphicsNode node, double width, double height, Intrinsic intrinsic, ViewBox viewBox) {
+		this(node, width, height, intrinsic, viewBox, null);
+	}
 
 	/** Constructs an image with intrinsic dimensions (for compatibility with previous behavior). */
 	public SVGImage(GraphicsNode node, double width, double height) {
@@ -84,7 +86,7 @@ public record SVGImage(GraphicsNode node, double width, double height, Intrinsic
 	}
 
 	/** An SVG image in a viewport of its own size ({@link SVGImage#viewport}). */
-	private record Fitted(SVGImage image, double width, double height, AffineTransform at) implements Image {
+	public record Fitted(SVGImage image, double width, double height, AffineTransform at) implements Image {
 		@Override
 		public Intrinsic getIntrinsic() {
 			return this.image.getIntrinsic();
@@ -189,22 +191,44 @@ public record SVGImage(GraphicsNode node, double width, double height, Intrinsic
 			// filter). Vector drawing does not use them; an element's shape-rendering or text-rendering still sets its own
 			g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 			g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+			// What Batik rasterizes is drawn as one image (2026-12-26). It came in tiles of 128 pixels, and their edges
+			// showed as lines through a half-transparent mask or shadow
+			g2d.setRenderingHint(RenderingHintsKeyExt.KEY_AVOID_TILE_PAINTING,
+					RenderingHintsKeyExt.VALUE_AVOID_TILE_PAINTING_ON);
 			try {
 				if (x != 0 || y != 0) {
 					g2d.translate(-x, -y);
 				}
 				node.paint(g2d);
-			} catch (final ImagingOpException | RasterFormatException e) {
-				// A raster operation AWT cannot do (Batik's filters) leaves the rest of this image unpainted instead of
+			} catch (final RuntimeException e) {
+				// A raster operation that Batik's filters cannot do leaves the rest of this image unpainted instead of
 				// failing the document (2026-11-26: Inkscape's feConvolveMatrix icon, "Unable to convolve src image"
-				// from ConvolveOp). Only AWT's raster failures: a failure of the GC itself (the PDF/A nesting limit)
-				// may leave its state inconsistent, so it still fails the document
+				// from ConvolveOp; 2026-12-26: a feDisplacementMap of a negative scale, an array of a negative size). Only
+				// those: a failure of the GC itself (the PDF/A nesting limit) may leave its state inconsistent, so it still
+				// fails the document
+				if (!isBatikFailure(e)) {
+					throw e;
+				}
 				LOG.log(Level.WARNING, "SVG painting failed", e);
 			} finally {
 				// closes the GC states of the Graphics2D children Batik left open (also when painting failed)
 				g2d.dispose();
 			}
 		}
+	}
+
+	/**
+	 * Whether an exception was thrown by Batik, or by what it called of Java. One without a stack trace was: the JIT
+	 * throws those of an array index or a null, in the loops over the pixels.
+	 */
+	static boolean isBatikFailure(final RuntimeException e) {
+		for (final StackTraceElement frame : e.getStackTrace()) {
+			final String name = frame.getClassName();
+			if (!name.startsWith("java.") && !name.startsWith("sun.") && !name.startsWith("jdk.")) {
+				return name.startsWith("org.apache.batik.");
+			}
+		}
+		return true;
 	}
 
 	private static final Logger LOG = Logger.getLogger(SVGImage.class.getName());
@@ -253,13 +277,8 @@ public record SVGImage(GraphicsNode node, double width, double height, Intrinsic
 		return new Rectangle2D.Double(-margin, -margin, width + 2 * margin, height + 2 * margin);
 	}
 
-	/**
-	 * Returns alternative text for this image.
-	 *
-	 * @return always null (not available for SVG images)
-	 */
 	@Override
 	public String getAltString() {
-		return null;
+		return this.title;
 	}
 }

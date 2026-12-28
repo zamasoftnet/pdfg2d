@@ -2,7 +2,11 @@ package net.zamasoft.pdfg2d.pdf.font;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.zamasoft.pdfg2d.font.DefaultFontStore;
@@ -12,6 +16,7 @@ import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.font.FontSourceManager;
 import net.zamasoft.pdfg2d.font.FontStore;
 import net.zamasoft.pdfg2d.gc.font.FontFace;
+import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
 import net.zamasoft.pdfg2d.gc.font.FontListMetrics;
 import net.zamasoft.pdfg2d.gc.font.FontManager;
 import net.zamasoft.pdfg2d.gc.font.FontMetrics;
@@ -19,6 +24,7 @@ import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.gc.text.ArabicJoining;
 import net.zamasoft.pdfg2d.gc.text.GlyphHandler;
+import net.zamasoft.pdfg2d.gc.text.Graphemes;
 import net.zamasoft.pdfg2d.gc.text.TextControl;
 import net.zamasoft.pdfg2d.gc.text.TextShaper;
 import net.zamasoft.pdfg2d.pdf.font.cid.missing.MissingCIDFontSource;
@@ -119,7 +125,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 	 * Local font source managers of documents that have ended ({@link #clearFontFaces}). Their temporary font files
 	 * stay until {@link #close()}: the fonts are embedded when the output is finished.
 	 */
-	private final java.util.List<PDFFontSourceManager> clearedLocaldbs = new java.util.ArrayList<>();
+	private final List<PDFFontSourceManager> clearedLocaldbs = new ArrayList<>();
 
 	/**
 	 * Registers a font face into the local font source manager.
@@ -157,19 +163,19 @@ public class FontManagerImpl implements FontManager, Closeable {
 	 * (css-fonts-4 §5.2). Until then every document face came before every installed family, so
 	 * {@code font-family: Installed, Own} set Latin text in Own although Installed has the characters.
 	 */
-	private java.util.List<FontSource> candidates(final FontStyle fontStyle) {
-		final java.util.List<FontSource> list = new java.util.ArrayList<>();
+	private List<FontSource> candidates(final FontStyle fontStyle) {
+		final List<FontSource> list = new ArrayList<>();
 		if (this.localdb == null) {
 			// (upright vertical text gets the horizontal sources after the vertical ones there, as below)
-			java.util.Collections.addAll(list, this.globaldb.lookup(fontStyle));
+			Collections.addAll(list, this.globaldb.lookup(fontStyle));
 			return list;
 		}
 		if (!(this.globaldb instanceof final PDFFontSourceManager global)) {
-			java.util.Collections.addAll(list, this.localdb.lookup(fontStyle));
-			java.util.Collections.addAll(list, this.globaldb.lookup(fontStyle));
+			Collections.addAll(list, this.localdb.lookup(fontStyle));
+			Collections.addAll(list, this.globaldb.lookup(fontStyle));
 			return list;
 		}
-		final net.zamasoft.pdfg2d.gc.font.FontFamilyList families = fontStyle.getFamily();
+		final FontFamilyList families = fontStyle.getFamily();
 		for (int i = 0; i < families.getLength(); ++i) {
 			this.localdb.lookupFamily(fontStyle, families.get(i), list);
 			global.lookupFamily(fontStyle, families.get(i), list);
@@ -198,11 +204,11 @@ public class FontManagerImpl implements FontManager, Closeable {
 		if (flm != null) {
 			return flm;
 		}
-		final java.util.List<FontSource> fonts = this.candidates(fontStyle);
+		final List<FontSource> fonts = this.candidates(fontStyle);
 		FontMetrics[] fms = new FontMetrics[fonts.size() + 2];
 		int j = 0;
 
-		final java.util.List<FontSource> core = this.coreFontsLast ? new java.util.ArrayList<>() : null;
+		final List<FontSource> core = this.coreFontsLast ? new ArrayList<>() : null;
 		for (final FontSource font : fonts) {
 			if (core != null && isCoreFont(font)) {
 				core.add(font);
@@ -339,6 +345,23 @@ public class FontManagerImpl implements FontManager, Closeable {
 				this.initFont();
 			}
 
+			// A character event may end between a base and its accent. Only the pending glyph can still change (2026-12-27).
+			if (!this.outOfRun && len > 0 && this.len > 0
+					&& Graphemes.joins(Character.codePointBefore(this.ch, this.len), Character.codePointAt(ch, off, off + len))) {
+				final int extra = Graphemes.end(ch, off, off + len) - off;
+				if (this.len + extra <= 8) {
+					final char[] joined = Arrays.copyOf(this.ch, this.len + extra);
+					System.arraycopy(ch, off, joined, this.len, extra);
+					if (Graphemes.composedCharacter(joined, 0, joined.length) >= 0) {
+						this.endRun();
+						this.characters(this.glyphOffset, joined, 0, joined.length);
+						off += extra;
+						len -= extra;
+						charOffset += extra;
+					}
+				}
+			}
+
 			// The contextual forms of Arabic letters, within the characters of this call (a word): the form's feature
 			// substitutes the glyph, and the required ligatures (lam-alef) are found between the joined forms
 			final boolean joining = ArabicJoining.hasJoining(ch, off, len);
@@ -352,7 +375,9 @@ public class FontManagerImpl implements FontManager, Closeable {
 			// The word whose font is chosen for the whole of it, as indexes of this call
 			int wordEnd = 0;
 			int wordFont = -1;
+			int clusterEnd = 0, clusterFont = -1;
 			for (int k = 0; k < len; ++k) {
+				final int start = k;
 				this.charOffset = charOffset + k;
 				char c = ch[k + off];
 
@@ -377,7 +402,31 @@ public class FontManagerImpl implements FontManager, Closeable {
 					while (wordEnd < len && isWordLetter(ch[off + wordEnd])) {
 						++wordEnd;
 					}
-					wordFont = this.fontForWord(ch, off + k, wordEnd - k);
+					// A letter and its marks are drawn as one glyph where a font has it: é in two characters does not put the
+					// word in the first font with a separate accent (2026-12-27)
+					final char[] composed = Graphemes.composed(ch, off + k, off + wordEnd);
+					wordFont = this.fontForWord(composed, 0, composed.length);
+					if (wordFont == -1 && composed.length < wordEnd - k) {
+						wordFont = this.fontForWord(ch, off + k, wordEnd - k);
+					}
+				}
+				// Choose before falling back on a mark in isolation. Keep the source span for copy and search (2026-12-27).
+				if (start >= clusterEnd) {
+					clusterEnd = Graphemes.end(ch, off + start, off + len) - off;
+					clusterFont = -1;
+					if (clusterEnd > k + 1) {
+						final int word = k < wordEnd ? wordFont : -1;
+						final int composed = Graphemes.composedCharacter(ch, off + start, clusterEnd - start);
+						if (composed >= 0) {
+							clusterFont = this.fontForCluster(Character.toChars(composed), 0, Character.charCount(composed), word);
+						}
+						if (clusterFont >= 0) {
+							cc = composed;
+							k = clusterEnd - 1;
+						} else {
+							clusterFont = this.fontForCluster(ch, off + start, clusterEnd - start, word);
+						}
+					}
 				}
 				// Invisible characters come from the space font before any font of the list (2026-12-05): Noto Serif and
 				// Noto Sans at the end of the generic chains draw the word joiner as a glyph 0.6em wide, which widened
@@ -393,14 +442,14 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.fontBound = this.fontListMetrics.getLength() - 2;
 					this.zw = false;
 				}
-				final boolean inWord = k < wordEnd && wordFont != -1;
-				if (inWord) {
-					final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(wordFont);
+				final int selected = clusterFont >= 0 ? clusterFont : k < wordEnd ? wordFont : -1;
+				if (selected >= 0) {
+					final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(selected);
 					if (metrics != this.fontMetrics) {
 						this.glyphBreak();
 						this.fontMetrics = metrics;
 					}
-					this.fontBound = wordFont;
+					this.fontBound = selected;
 					this.zw = false;
 				}
 
@@ -413,7 +462,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.glyphBreak();
 					this.initFont();
 				}
-				if (!this.zw && !inWord && !invisible) {
+				if (!this.zw && selected < 0 && !invisible) {
 					// Switch to a higher-priority font if available
 					for (int j = 0; j < this.fontBound; ++j) {
 						FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(j);
@@ -428,7 +477,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 
 				// Process as normal character
 				Font font = this.fontMetrics.getFont();
-				final byte form = joining ? this.forms[k] : ArabicJoining.NONE;
+				final byte form = joining ? this.forms[start] : ArabicJoining.NONE;
 				final var features = this.formFeatures.get(this.fontStyle.getFeatures(), form);
 				int gid = ArabicJoining.glyph(font, cc, form, this.fontStyle.getFeatures(), this.formFeatures);
 
@@ -442,7 +491,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 
 				// A ligature of three or more characters starting here (2026-11-29): an icon font's name such as
 				// navigate_before is one glyph with no shorter ligature on the way, so the pairs below never reach it
-				if (ls == 0 && !this.zw && k + 1 < len) {
+				if (k == start && !this.zw && k + 1 < len) {
 					final long longLig = this.fontMetrics.getLongLigature(gid, ch, k + off + 1, len - k - 1);
 					if (longLig != -1) {
 						final int count = (int) longLig;
@@ -463,7 +512,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 				}
 
 				// Check for ligature
-				int lgid = this.len >= this.ch.length ? -1
+				int lgid = this.len + k - start + 1 > Math.min(Byte.MAX_VALUE, this.ch.length) ? -1
 						: form == ArabicJoining.NONE ? this.fontMetrics.getLigature(this.gid, cc)
 								: font.getLigature(this.gid, cc, features);
 				if (lgid == -1 && form != ArabicJoining.NONE && this.len == 1 && this.gid != -1) {
@@ -475,27 +524,17 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.gid = this.pgid;
 					gid = lgid;
 					this.pendingForm = ArabicJoining.NONE;
-					this.ch[this.len] = c;
-					++this.len;
-					if (ls != 0) {
-						this.ch[this.len] = ls;
-						++this.len;
-					}
 				} else {
-					// Cannot form ligature
 					if (this.gid != -1) {
 						this.glyph();
 					}
 					this.glyphOffset = this.charOffset;
 					this.pendingForm = form;
-					this.ch[0] = c;
-					this.len = 1;
-					if (ls != 0) {
-						this.ch[1] = ls;
-						this.len = 2;
-					}
+					this.len = 0;
 					this.zw = (cc >= 0x200B && cc <= 0x200D);
 				}
+				System.arraycopy(ch, off + start, this.ch, this.len, k - start + 1);
+				this.len += k - start + 1;
 
 				this.pgid = this.gid;
 				this.gid = gid;
@@ -515,6 +554,31 @@ public class FontManagerImpl implements FontManager, Closeable {
 
 		private void glyph() {
 			this.glyphHandler.glyph(this.glyphOffset, this.ch, 0, this.len, this.gid);
+		}
+
+		/** The first font with every character of a grapheme, the word's font before the others; -1 if none has them. */
+		private int fontForCluster(final char[] chars, final int off, final int len, final int word) {
+			if (word >= 0 && this.canDisplay(word, chars, off, len)) {
+				return word;
+			}
+			for (int j = 0; j < this.fontListMetrics.getLength() - 2; ++j) {
+				if (this.canDisplay(j, chars, off, len)) {
+					return j;
+				}
+			}
+			return -1;
+		}
+
+		private boolean canDisplay(final int font, final char[] chars, final int off, final int len) {
+			final var metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(font);
+			for (int i = off; i < off + len;) {
+				final int cp = Character.codePointAt(chars, i, off + len);
+				if (!metrics.canDisplay(cp)) {
+					return false;
+				}
+				i += Character.charCount(cp);
+			}
+			return true;
 		}
 
 		/**

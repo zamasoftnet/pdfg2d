@@ -20,10 +20,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+import net.zamasoft.pdfg2d.font.FontFile;
 import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.font.FontSourceManager;
 import net.zamasoft.pdfg2d.font.FontSourceWrapper;
+import net.zamasoft.pdfg2d.font.VariableFontInstancer;
+import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
+import net.zamasoft.pdfg2d.font.table.Table;
 import net.zamasoft.pdfg2d.gc.font.FontFace;
 import net.zamasoft.pdfg2d.gc.font.FontFamily;
 import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
@@ -39,6 +45,7 @@ import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.font.PDFFontSource.Type;
 import net.zamasoft.pdfg2d.pdf.font.util.MultimapUtils;
 import net.zamasoft.pdfg2d.util.NumberUtils;
+import net.zamasoft.zstream.resolver.Source;
 
 /**
  * @author MIYABE Tatsuhiko
@@ -46,7 +53,7 @@ import net.zamasoft.pdfg2d.util.NumberUtils;
  */
 public class PDFFontSourceManager implements FontSourceManager, Closeable {
 
-	private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(PDFFontSourceManager.class.getName());
+	private static final Logger LOG = Logger.getLogger(PDFFontSourceManager.class.getName());
 	protected Map<String, Object> nameToFonts = new HashMap<String, Object>();
 
 	protected Map<String, FontFamilyList> genericToFamily = new HashMap<String, FontFamilyList>();
@@ -73,9 +80,9 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	 * that differ only in feature sets or sizes (2026-07-31,
 	 * consult-codex-2026-07-31-font-features.txt §3.8).
 	 */
-	protected record SelectionKey(net.zamasoft.pdfg2d.gc.font.FontFamilyList family, FontStyle.Weight weight,
+	protected record SelectionKey(FontFamilyList family, FontStyle.Weight weight,
 			FontStyle.Style style, FontStyle.Direction direction, FontStyle.TextOrientation textOrientation,
-			net.zamasoft.pdfg2d.gc.font.FontPolicyList policy, int widthClass, Locale lang) {
+			FontPolicyList policy, int widthClass, Locale lang) {
 		static SelectionKey of(final FontStyle fontStyle) {
 			return new SelectionKey(fontStyle.getFamily(), fontStyle.getWeight(), fontStyle.getStyle(),
 					fontStyle.getDirection(), fontStyle.getTextOrientation(), fontStyle.getPolicy(),
@@ -111,14 +118,14 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	 * Deletes font files created by this manager (fetched resources and variable font copies), closing opened fonts as well.
 	 */
 	public synchronized void close() {
-		for (final net.zamasoft.pdfg2d.font.FontFile font : this.retainedFonts) {
+		for (final FontFile font : this.retainedFonts) {
 			font.close();
 		}
 		this.retainedFonts.clear();
 		final List<File> files = new ArrayList<File>(this.uriToFile.values());
 		files.addAll(this.instanceFiles);
 		for (final File file : files) {
-			net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource.release(file);
+			OpenTypeFontSource.release(file);
 			file.delete();
 		}
 		this.uriToFile.clear();
@@ -126,7 +133,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	}
 
 	private File instantiate(final File sfnt, final Map<String, Double> axes) throws IOException {
-		final File instance = net.zamasoft.pdfg2d.font.VariableFontInstancer.instantiate(sfnt, axes);
+		final File instance = VariableFontInstancer.instantiate(sfnt, axes);
 		this.instanceFiles.add(instance);
 		return instance;
 	}
@@ -138,7 +145,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	 */
 	private final Map<String, List<FaceEntry>> documentFaces = new HashMap<>();
 	private final Map<FontFace, FaceEntry> faceEntries = new IdentityHashMap<>();
-	private final List<net.zamasoft.pdfg2d.font.FontFile> retainedFonts = new ArrayList<>();
+	private final List<FontFile> retainedFonts = new ArrayList<>();
 
 	private enum FaceState { UNREAD, READ, FAILED }
 
@@ -343,7 +350,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 		try {
 			this.load(entry, false);
 		} catch (final IOException | RuntimeException e) {
-			LOG.log(java.util.logging.Level.WARNING, "Failed to read font face: " + entry.face.fontFamily, e);
+			LOG.log(Level.WARNING, "Failed to read font face: " + entry.face.fontFamily, e);
 		}
 	}
 
@@ -417,12 +424,12 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 		}
 		final File file = this.resourceFile(entry);
 		entry.file = file;
-		net.zamasoft.pdfg2d.font.FontFile probe = null;
+		FontFile probe = null;
 		try {
-			probe = new net.zamasoft.pdfg2d.font.FontFile(file);
+			probe = new FontFile(file);
 			final File sfnt = probe.getSfntFile();
-			if (net.zamasoft.pdfg2d.font.VariableFontInstancer.isVariable(sfnt)) {
-				final boolean wght = net.zamasoft.pdfg2d.font.VariableFontInstancer.axisTags(sfnt).contains("wght");
+			if (VariableFontInstancer.isVariable(sfnt)) {
+				final boolean wght = VariableFontInstancer.axisTags(sfnt).contains("wght");
 				final Map<String, Double> base = face.variationSettings == null ? Map.of() : face.variationSettings;
 				final List<Instance> instances = new ArrayList<>();
 				if (wght || !base.isEmpty()) {
@@ -435,7 +442,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 					}
 				}
 				if (!instances.isEmpty()) {
-					entry.vertical = probe.getFont(face.index).getTable(net.zamasoft.pdfg2d.font.table.Table.GSUB) != null;
+					entry.vertical = probe.getFont(face.index).getTable(Table.GSUB) != null;
 					entry.sfnt = sfnt;
 					entry.instances.addAll(instances);
 					this.retainedFonts.add(probe);
@@ -444,7 +451,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 				}
 			}
 		} catch (final Exception e) {
-			LOG.log(java.util.logging.Level.WARNING, "variable font probe failed; using default instance", e);
+			LOG.log(Level.WARNING, "variable font probe failed; using default instance", e);
 		} finally {
 			if (probe != null) {
 				probe.close();
@@ -494,7 +501,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 			this.registerSources(weighted, sources);
 			instance.sources = sources;
 		} catch (final IOException | RuntimeException e) {
-			LOG.log(java.util.logging.Level.WARNING, "Failed to create font instance: " + entry.face.fontFamily, e);
+			LOG.log(Level.WARNING, "Failed to create font instance: " + entry.face.fontFamily, e);
 		} finally {
 			LOG.fine(() -> "font-instance family=" + entry.face.fontFamily + " weight=" + instance.weight
 					+ " style=" + entry.face.fontStyle + " source=" + sourceName(entry.face)
@@ -535,7 +542,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 				}
 			}
 		} catch (final Exception e) {
-			LOG.log(java.util.logging.Level.WARNING, "variable font instantiation failed; using default instance", e);
+			LOG.log(Level.WARNING, "variable font instantiation failed; using default instance", e);
 			final List<FontSource> sources = this.readSources(entry.face, entry.file);
 			this.registerSources(entry.face, sources);
 			return;
@@ -632,7 +639,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	 * deletes when it is done with it. The parsed-font cache is keyed by path and keeps the font open, so the font is
 	 * not opened from such a file: it is copied like a fetched resource, and the copy is released in {@link #close()}.
 	 */
-	private static boolean isResourceItself(final net.zamasoft.zstream.resolver.Source src) {
+	private static boolean isResourceItself(final Source src) {
 		final URI uri = src.getURI();
 		if (uri == null || !"file".equalsIgnoreCase(uri.getScheme())) {
 			return false;
@@ -995,7 +1002,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 	 * before any on the opposite side (css-fonts-4 §5.2 step 1, 2026-08-29).
 	 */
 	static int widthPenalty(final int want, final int have) {
-		final boolean preferred = want <= net.zamasoft.pdfg2d.font.FontSource.NORMAL_WIDTH_CLASS ? have <= want
+		final boolean preferred = want <= FontSource.NORMAL_WIDTH_CLASS ? have <= want
 				: have >= want;
 		final int distance = Math.abs(want - have);
 		return preferred ? distance : 8 + distance;

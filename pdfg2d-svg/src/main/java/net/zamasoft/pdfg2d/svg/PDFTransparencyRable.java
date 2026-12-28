@@ -4,25 +4,29 @@ import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
-import java.io.IOException;
+import java.awt.image.RenderedImage;
+import java.awt.image.renderable.RenderContext;
 
+import org.apache.batik.ext.awt.image.GraphicsUtil;
+import org.apache.batik.ext.awt.image.renderable.Filter;
+import org.apache.batik.ext.awt.image.renderable.PaintRable;
 import org.apache.batik.gvt.GraphicsNode;
 import org.apache.batik.gvt.filter.GraphicsNodeRable8Bit;
 
 import net.zamasoft.pdfg2d.g2d.gc.BridgeGraphics2D;
+import net.zamasoft.pdfg2d.g2d.gc.G2DGC;
 import net.zamasoft.pdfg2d.gc.GC;
-import net.zamasoft.pdfg2d.pdf.PDFGraphicsOutput;
+import net.zamasoft.pdfg2d.gc.image.GroupImageGC;
+import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.pdf.gc.PDFGC;
-import net.zamasoft.pdfg2d.pdf.gc.PDFGroupImage;
-import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 
 /**
- * A filter for rendering graphics nodes with transparency in PDF output.
+ * A filter for rendering graphics nodes with transparency.
  * 
  * <p>
- * This class wraps a graphics node and handles its rendering through a PDF
- * transparency group when the output supports it (PDF 1.4+). For unsupported
- * PDF versions or non-PDF outputs, it falls back to Batik's default
+ * This class wraps a graphics node and handles its rendering through a
+ * transparency group when the output supports it (PDF 1.4+, SVG).
+ * For the other PDF versions and for images it falls back to Batik's default
  * rasterization.
  * 
  * <p>
@@ -36,23 +40,45 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 	/** Whether to force vector output regardless of PDF version. */
 	private final boolean forceVector;
 
+	/** What the node's own filter makes of it, or null. */
+	private final Filter filtered;
+
 	/**
 	 * Creates a new PDF graphics node filter.
 	 *
 	 * @param node        the graphics node to wrap
+	 * @param filtered    the node's own filter, whose place this takes, or null (2026-12-26: it was lost, and an
+	 *                    element with both opacity and a shadow had no shadow)
 	 * @param forceVector true to force vector output (bypass version checks)
 	 */
-	PDFTransparencyRable(final GraphicsNode node, final boolean forceVector) {
+	PDFTransparencyRable(final GraphicsNode node, final Filter filtered, final boolean forceVector) {
 		super(node);
+		this.filtered = filtered;
 		this.forceVector = forceVector;
+	}
+
+	@Override
+	public Rectangle2D getBounds2D() {
+		return this.filtered == null ? super.getBounds2D() : this.filtered.getBounds2D();
+	}
+
+	@Override
+	public RenderedImage createRendering(final RenderContext context) {
+		return this.filtered == null ? super.createRendering(context) : this.filtered.createRendering(context);
+	}
+
+	/** Paints as Batik does, without a transparency group. */
+	private boolean paintPlainly(final Graphics2D g2d) {
+		return this.filtered == null ? super.paintRable(g2d)
+				: this.filtered instanceof final PaintRable paint && paint.paintRable(g2d);
 	}
 
 	/**
 	 * Paints this node to the graphics context.
 	 * 
 	 * <p>
-	 * If the graphics context is a PDF context with transparency support
-	 * (PDF 1.4+, excluding PDF/A-1b and PDF/X-1a), the node is rendered
+	 * If the graphics context has transparency support (of the PDF versions,
+	 * PDF 1.4+ excluding PDF/A-1b and PDF/X-1a), the node is rendered
 	 * through a transparency group. Otherwise, falls back to default rendering.
 	 *
 	 * @param g2d the graphics context to paint to
@@ -62,57 +88,28 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 	public boolean paintRable(final Graphics2D g2d) {
 		// Check if we're rendering to a PDF-capable context
 		if (!(g2d instanceof final BridgeGraphics2D bridgeG2d)) {
-			return super.paintRable(g2d);
+			return this.paintPlainly(g2d);
 		}
 
+		// Every output that composites a layer keeps it as it is (2026-12-27): asked only of the PDF, an element with an
+		// opacity became a picture of 72 dots an inch in a page of SVG. PDF/A-1b, PDF/X-1a and PDF/X-3 have no
+		// transparency, and a picture has nothing finer than the pixels Batik draws
 		final GC gc = bridgeG2d.getGC();
-		if (!(gc instanceof final PDFGC pdfGc)) {
-			return super.paintRable(g2d);
+		if (gc instanceof G2DGC || !gc.supports(GC.Capability.GROUP_FILTER)
+				&& !(this.forceVector && gc instanceof PDFGC)) {
+			return this.paintPlainly(g2d);
 		}
-
-		try {
-			final PDFGraphicsOutput pdfOutput = pdfGc.getPDFGraphicsOutput();
-
-			// Check PDF version for transparency support
-			if (!this.forceVector) {
-				final var pdfVersion = pdfOutput.getPdfWriter().getParams().version();
-				if (!supportsTransparency(pdfVersion)) {
-					// Fall back to rasterization for unsupported versions
-					return super.paintRable(g2d);
-				}
-			}
-
-			// Render through a transparency group
-			renderWithTransparencyGroup(g2d, pdfOutput, gc);
-
-		} catch (final IOException e) {
-			throw new RuntimeException("Failed to render PDF transparency group", e);
-		}
-
+		renderWithTransparencyGroup(g2d, gc);
 		return true;
 	}
 
 	/**
-	 * Checks if the PDF version supports transparency groups.
+	 * Renders the graphics node through a transparency group.
 	 *
-	 * @param version the PDF version
-	 * @return true if transparency is supported
+	 * @param g2d the original graphics context
+	 * @param gc  the graphics context
 	 */
-	private boolean supportsTransparency(final PDFParams.Version version) {
-		// PDF 1.4+ supports transparency, but PDF/A-1b, PDF/X-1a and PDF/X-3 do not
-		return version.allowsTransparency();
-	}
-
-	/**
-	 * Renders the graphics node through a PDF transparency group.
-	 *
-	 * @param g2d       the original graphics context
-	 * @param pdfOutput the PDF output
-	 * @param gc        the graphics context
-	 * @throws IOException if an I/O error occurs
-	 */
-	private void renderWithTransparencyGroup(final Graphics2D g2d,
-			final PDFGraphicsOutput pdfOutput, final GC gc) throws IOException {
+	private void renderWithTransparencyGroup(final Graphics2D g2d, final GC gc) {
 		// The group spans where the node paints, in the node's own space (2026-12-12, the Anatomy figure of
 		// ark-ui.com/docs/components/accordion). It spanned the page's size in that space: a translucent label in a
 		// 1456-unit SVG was cut at 595 units and its arrows dropped, as was anything left of or above the origin.
@@ -126,10 +123,9 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 		// widened by a unit on each side: the writer rounds the box and the placement
 		final Rectangle2D area = new Rectangle2D.Double(painted.getX() - 1, painted.getY() - 1, painted.getWidth() + 2,
 				painted.getHeight() + 2);
-		try (final PDFGroupImage groupImage = pdfOutput.getPdfWriter()
-				.createGroupImage(area.getWidth(), area.getHeight())) {
-
-			final var gc2 = new PDFGC(groupImage);
+		final GroupImageGC gc2 = gc.createGroupImage(area.getWidth(), area.getHeight());
+		final Image groupImage;
+		try {
 			try (final var gcState = gc2.begin()) {
 
 				// The SVG bridge, as SVGImage draws with: the plain one knows neither Batik's gradient classes nor its
@@ -149,7 +145,9 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 				final var gn = getGraphicsNode();
 
 				try {
-					if (getUsePrimitivePaint()) {
+					if (this.filtered != null) {
+						GraphicsUtil.drawImage(g2d2, this.filtered);
+					} else if (getUsePrimitivePaint()) {
 						gn.primitivePaint(g2d2);
 					} else {
 						gn.paint(g2d2);
@@ -160,10 +158,13 @@ class PDFTransparencyRable extends GraphicsNodeRable8Bit {
 					g2d2.dispose();
 				}
 			}
-			try (final var placed = gc.begin()) {
-				gc.transform(AffineTransform.getTranslateInstance(area.getX(), area.getY()));
-				gc.drawImage(groupImage);
-			}
+		} finally {
+			// also when painting failed: a group of the PDF is an open object
+			groupImage = gc2.finish();
+		}
+		try (final var placed = gc.begin()) {
+			gc.transform(AffineTransform.getTranslateInstance(area.getX(), area.getY()));
+			gc.drawImage(groupImage);
 		}
 	}
 

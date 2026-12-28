@@ -1,6 +1,7 @@
 package net.zamasoft.pdfg2d.pdf.font.cid.missing;
 
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
+import net.zamasoft.pdfg2d.gc.text.Graphemes;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.font.PDFFont;
 
@@ -78,7 +79,7 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 		}
 		// Variation selectors (2026-12-05): when no font has the variant, the base character stands alone, as in a
 		// browser. The VS16 after an emoji (U+2764 U+FE0F) was drawn as a box of its own
-		return (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0100 && c <= 0xE01EF);
+		return Graphemes.selector(c);
 	}
 
 	/**
@@ -90,7 +91,7 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 	 * @return true for those characters
 	 */
 	public static boolean isInvisible(final int c) {
-		return (c >= 0x2060 && c <= 0x2064) || c == 0x2028 || c == 0x2029;
+		return c == 0xFEFF || (c >= 0x2060 && c <= 0x2064) || c == 0x2028 || c == 0x2029;
 	}
 
 	public PDFFont createFont(String name, ObjectRef fontRef) {

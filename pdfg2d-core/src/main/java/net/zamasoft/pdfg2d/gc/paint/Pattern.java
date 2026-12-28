@@ -22,8 +22,7 @@ public final class Pattern implements Paint {
 	 * @param at    the affine transform to apply
 	 */
 	public Pattern(final Image image, final AffineTransform at) {
-		assert at == null || at.getScaleX() != 0;
-		assert at == null || at.getScaleY() != 0;
+		assert at == null || at.getDeterminant() != 0;
 		this.image = image;
 		this.at = at;
 	}

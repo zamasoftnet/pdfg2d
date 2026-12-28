@@ -2,9 +2,7 @@ package net.zamasoft.pdfg2d.pdf.impl;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.Map;
 
-import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.PDFNamedGraphicsOutput;
 import net.zamasoft.pdfg2d.pdf.PDFWriter;

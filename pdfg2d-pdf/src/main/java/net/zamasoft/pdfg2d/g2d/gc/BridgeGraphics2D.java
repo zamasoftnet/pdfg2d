@@ -2,6 +2,7 @@ package net.zamasoft.pdfg2d.g2d.gc;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
+import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -25,6 +26,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Line2D;
 import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.BufferedImageOp;
@@ -33,13 +35,13 @@ import java.awt.image.RenderedImage;
 import java.awt.image.renderable.RenderableImage;
 import java.text.AttributedCharacterIterator;
 import java.text.AttributedString;
+import java.util.ArrayDeque;
 import java.util.Hashtable;
 import java.util.Map;
 
 import net.zamasoft.pdfg2d.g2d.image.RasterImageImpl;
 import net.zamasoft.pdfg2d.g2d.util.G2DUtils;
 import net.zamasoft.pdfg2d.gc.GC;
-import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
 import net.zamasoft.pdfg2d.gc.font.FontPolicyList;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Style;
@@ -84,7 +86,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	 * finalizer thread while the drawing thread used the same GC: a sheet of SVG images failed now and then with a
 	 * null transform or a broken state stack, and the same document gave different PDFs.
 	 */
-	private java.util.ArrayDeque<BridgeGraphics2D> openChildren = new java.util.ArrayDeque<>();
+	private ArrayDeque<BridgeGraphics2D> openChildren = new ArrayDeque<>();
 
 	/** True for a Graphics2D made by a constructor, false for one made by {@link #create()}. */
 	private boolean root = true;
@@ -110,13 +112,16 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	protected Shape clip = null;
 
-	protected Composite composite;
+	protected Composite composite = AlphaComposite.SrcOver;
 
-	protected java.awt.Paint paint = java.awt.Color.black;
+	/** The alphas the GC had when this Graphics2D was made, under that of the {@link #composite}. */
+	private final float strokeAlpha, fillAlpha;
 
-	protected java.awt.Color foreground = java.awt.Color.BLACK;
+	protected java.awt.Paint paint = Color.black;
 
-	protected java.awt.Color background = java.awt.Color.WHITE;
+	protected Color foreground = Color.BLACK;
+
+	protected Color background = Color.WHITE;
 
 	protected Stroke stroke = new BasicStroke();
 
@@ -130,6 +135,8 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	public BridgeGraphics2D(final GC gc, final GraphicsConfiguration config) {
 		this.gc = gc;
 		this.config = config;
+		this.strokeAlpha = gc.getStrokeAlpha();
+		this.fillAlpha = gc.getFillAlpha();
 	}
 
 	public BridgeGraphics2D(final GC gc) {
@@ -190,37 +197,20 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		this.gcState = this.gc.begin();
 		this.openChildren.push(this);
 		this.restoreState();
-		this.setPaint(this.paint);
-		this.setComposite(this.composite);
 	}
 
 	/**
-	 * Resets GC to the most recent {@link GC#begin()} and restores this Graphics2D's absolute state.
+	 * Resets GC to the most recent {@link GC#begin()} and restores this Graphics2D's absolute state. Its paint and alpha
+	 * too (2026-12-26): Batik sets the transform right before it draws what it has rasterized, and a masked SVG element
+	 * with an opacity came out opaque.
 	 * Since {@code resetState()} does not return to the state at construction,
 	 * applies the transform as a difference from the saved state ({@code baseTransform^-1 * transform}).
 	 */
 	private void restoreState() {
 		this.current().resetState();
-		final var gcolor = G2DUtils.fromAwtColor(this.foreground);
-		this.current().setStrokePaint(gcolor);
-		this.current().setFillPaint(gcolor);
-		if (this.stroke instanceof final BasicStroke bs) {
-			this.current().setLineWidth(bs.getLineWidth());
-			final var da = bs.getDashArray();
-			if (da != null) {
-				final var dda = new double[da.length];
-				for (var i = 0; i < da.length; ++i) {
-					dda[i] = da[i];
-				}
-				this.current().setLinePattern(dda);
-			} else {
-				this.current().setLinePattern(null);
-			}
-			this.current().setLineCap(G2DUtils.decodeLineCap((short) bs.getEndCap()));
-			this.current().setLineJoin(G2DUtils.decodeLineJoin((short) bs.getLineJoin()));
-		} else {
-			throw new IllegalStateException("Unsupported stroke type: " + this.stroke.getClass().getName());
-		}
+		this.setPaint(this.paint);
+		this.setComposite(this.composite);
+		this.setStroke(this.stroke);
 		final AffineTransform relativeTransform;
 		if (this.baseTransform.equals(this.transform)) {
 			relativeTransform = new AffineTransform();
@@ -228,7 +218,9 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 			try {
 				relativeTransform = this.baseTransform.createInverse();
 			} catch (NoninvertibleTransformException e) {
-				throw new GraphicsException("Cannot restore a transform from a non-invertible base", e);
+				// Nothing is seen through a transform without an area, whatever is set after it
+				this.current().clip(new Rectangle2D.Double());
+				return;
 			}
 			relativeTransform.concatenate(this.transform);
 		}
@@ -239,7 +231,8 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 				try {
 					s = this.transform.createInverse().createTransformedShape(s);
 				} catch (NoninvertibleTransformException e) {
-					s = null;
+					// null is no clip, and no output but PDF took it: an SVG with a scale(0) failed (2026-12-27)
+					s = new Rectangle2D.Double();
 				}
 			}
 			this.current().clip(s);
@@ -325,7 +318,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 			return;
 		}
 		this.paint = paint;
-		if (paint instanceof final java.awt.Color c) {
+		if (paint instanceof final Color c) {
 			this.foreground = c;
 		}
 		final var spaint = G2DUtils.fromAwtPaint(paint);
@@ -343,8 +336,8 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		this.composite = composite;
 		if (composite instanceof final AlphaComposite ac) {
 			final var alpha = ac.getAlpha();
-			this.current().setFillAlpha(alpha);
-			this.current().setStrokeAlpha(alpha);
+			this.current().setFillAlpha(this.fillAlpha * alpha);
+			this.current().setStrokeAlpha(this.strokeAlpha * alpha);
 		}
 	}
 
@@ -352,11 +345,11 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		return this.composite;
 	}
 
-	public void setBackground(final java.awt.Color background) {
+	public void setBackground(final Color background) {
 		this.background = background;
 	}
 
-	public java.awt.Color getBackground() {
+	public Color getBackground() {
 		return this.background;
 	}
 
@@ -370,12 +363,13 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 				for (var i = 0; i < da.length; ++i) {
 					dda[i] = da[i];
 				}
-				this.current().setLinePattern(dda);
+				this.current().setLinePattern(dda, bs.getDashPhase());
 			} else {
 				this.current().setLinePattern(null);
 			}
 			this.current().setLineCap(G2DUtils.decodeLineCap((short) bs.getEndCap()));
 			this.current().setLineJoin(G2DUtils.decodeLineJoin((short) bs.getLineJoin()));
+			this.current().setMiterLimit(bs.getMiterLimit());
 		}
 	}
 
@@ -383,11 +377,11 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		return this.stroke;
 	}
 
-	public java.awt.Color getColor() {
+	public Color getColor() {
 		return this.foreground;
 	}
 
-	public void setColor(final java.awt.Color color) {
+	public void setColor(final Color color) {
 		this.setPaint(color);
 	}
 
@@ -507,15 +501,43 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 		}
 	}
 
+	/**
+	 * Returns the current paint for an area, when it depends on it.
+	 *
+	 * @param area the area that is painted, in user space
+	 * @return the paint, or {@code null} when it is the same everywhere
+	 */
+	protected net.zamasoft.pdfg2d.gc.paint.Paint paintFor(final Rectangle2D area) {
+		return G2DUtils.fromAwtPaint(this.paint, area);
+	}
+
+	private void setPaintFor(final Shape shape, final double margin) {
+		final var area = shape.getBounds2D();
+		area.setRect(area.getX() - margin, area.getY() - margin, area.getWidth() + margin * 2,
+				area.getHeight() + margin * 2);
+		final var spaint = this.paintFor(area);
+		if (spaint != null) {
+			final var gc = this.current();
+			final var fill = gc.getFillAlpha();
+			final var stroke = gc.getStrokeAlpha();
+			gc.setStrokePaint(spaint);
+			gc.setFillPaint(spaint);
+			gc.setFillAlpha(fill);
+			gc.setStrokeAlpha(stroke);
+		}
+	}
+
 	public void draw(final Shape shape) {
-		if (this.stroke instanceof BasicStroke) {
+		if (this.stroke instanceof final BasicStroke bs) {
+			this.setPaintFor(shape, bs.getLineWidth());
 			this.current().draw(shape);
 		} else {
-			this.current().fill(this.stroke.createStrokedShape(shape));
+			this.fill(this.stroke.createStrokedShape(shape));
 		}
 	}
 
 	public void fill(final Shape shape) {
+		this.setPaintFor(shape, 0);
 		this.current().fill(shape);
 	}
 
@@ -627,12 +649,12 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	 * found in the human-readable line of a barcode). Adds CORE to the end
 	 * of the default priority order as a final fallback.
 	 */
-	private static final net.zamasoft.pdfg2d.gc.font.FontPolicyList BRIDGE_FONT_POLICY = new net.zamasoft.pdfg2d.gc.font.FontPolicyList(
-			new net.zamasoft.pdfg2d.gc.font.FontPolicyList.FontPolicy[] {
-					net.zamasoft.pdfg2d.gc.font.FontPolicyList.FontPolicy.CID_KEYED,
-					net.zamasoft.pdfg2d.gc.font.FontPolicyList.FontPolicy.EMBEDDED,
-					net.zamasoft.pdfg2d.gc.font.FontPolicyList.FontPolicy.CID_IDENTITY,
-					net.zamasoft.pdfg2d.gc.font.FontPolicyList.FontPolicy.CORE });
+	private static final FontPolicyList BRIDGE_FONT_POLICY = new FontPolicyList(
+			new FontPolicyList.FontPolicy[] {
+					FontPolicyList.FontPolicy.CID_KEYED,
+					FontPolicyList.FontPolicy.EMBEDDED,
+					FontPolicyList.FontPolicy.CID_IDENTITY,
+					FontPolicyList.FontPolicy.CORE });
 
 	private void drawString(final GlyphHandler gh, final AttributedCharacterIterator aci) {
 		try (final var tlf = new TextLayoutHandler(this.gc, TextBreakingRulesBundle.getRules("ja"), gh)) {
@@ -724,14 +746,14 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	}
 
 	@Override
-	public boolean drawImage(final Image image, final int x, final int y, final java.awt.Color color,
+	public boolean drawImage(final Image image, final int x, final int y, final Color color,
 			final ImageObserver obs) {
 		return this.drawImage(image, x, y, image.getWidth(null), image.getHeight(null), obs);
 	}
 
 	@Override
 	public boolean drawImage(final Image image, final int x, final int y, final int width, final int height,
-			final java.awt.Color color, final ImageObserver obs) {
+			final Color color, final ImageObserver obs) {
 		final var p = this.getPaint();
 		this.setPaint(color);
 		this.fillRect(x, y, width, height);
@@ -751,7 +773,7 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 
 	@Override
 	public boolean drawImage(final Image image, final int dx1, final int dy1, final int dx2, final int dy2,
-			final int sx1, final int sy1, final int sx2, final int sy2, final java.awt.Color color,
+			final int sx1, final int sy1, final int sx2, final int sy2, final Color color,
 			final ImageObserver obs) {
 		if (color != null) {
 			final var p = this.getPaint();
@@ -778,10 +800,10 @@ public class BridgeGraphics2D extends Graphics2D implements Cloneable {
 	}
 
 	public void setPaintMode() {
-		this.setComposite(null);
+		this.setComposite(AlphaComposite.SrcOver);
 	}
 
-	public void setXORMode(final java.awt.Color color) {
+	public void setXORMode(final Color color) {
 		this.setComposite(AlphaComposite.Xor);
 	}
 

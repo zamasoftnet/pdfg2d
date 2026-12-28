@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.pdf.tools;
 
+import java.awt.Font;
 import java.io.File;
 
 import net.zamasoft.zstream.resolver.protocol.file.FileSource;
@@ -52,7 +53,7 @@ public class WArrayTool {
 			File ttFile = new File(pFont);
 			fs = new OpenTypeCIDIdentityFontSource(ttFile, index, Direction.LTR);
 		} else {
-			java.awt.Font font = java.awt.Font.decode(pFont);
+			Font font = Font.decode(pFont);
 			fs = new SystemCIDIdentityFontSource(font);
 		}
 

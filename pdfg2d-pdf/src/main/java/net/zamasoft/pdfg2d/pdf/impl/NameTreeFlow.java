@@ -76,6 +76,11 @@ abstract class NameTreeFlow {
 		return this.nameToEntry != null && this.nameToEntry.containsKey(name);
 	}
 
+	/** The entry of the name, or null. */
+	Object getEntry(final String name) {
+		return this.nameToEntry == null ? null : this.nameToEntry.get(name);
+	}
+
 	/**
 	 * Serializes all accumulated entries into the PDF output and closes the
 	 * underlying fragment.

@@ -13,6 +13,7 @@ import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.gc.paint.Paint;
 import net.zamasoft.pdfg2d.gc.paint.Pattern;
+import net.zamasoft.pdfg2d.gc.paint.RGBAColor;
 
 /**
  * Graphics2D bridge implementation for SVG rendering.
@@ -70,16 +71,7 @@ public class SVGBridgeGraphics2D extends BridgeGraphics2D {
 			this.foreground = (java.awt.Color) paint;
 		}
 
-		Paint spaint;
-		if (paint instanceof final PatternPaint patternPaint) {
-			spaint = convertPatternPaint(patternPaint);
-		} else {
-			// Batik's own gradient classes first, then the standard AWT paints
-			spaint = BatikPaintUtils.fromBatikPaint(paint);
-			if (spaint == null) {
-				spaint = G2DUtils.fromAwtPaint(paint);
-			}
-		}
+		final Paint spaint = toPaint(paint, null);
 
 		if (spaint != null) {
 			this.current().setStrokePaint(spaint);
@@ -88,12 +80,44 @@ public class SVGBridgeGraphics2D extends BridgeGraphics2D {
 	}
 
 	/**
+	 * Returns this library's paint for one of Batik or AWT.
+	 *
+	 * @param paint the AWT paint
+	 * @param area  the area that is painted, which a gradient that repeats is written out for, or {@code null} for one
+	 *              period of it
+	 * @return the paint, or {@code null} when it is of an unknown kind
+	 */
+	public static Paint toPaint(final java.awt.Paint paint, final Rectangle2D area) {
+		if (paint instanceof final PatternPaint patternPaint) {
+			return convertPatternPaint(patternPaint);
+		}
+		// Batik's own gradient classes first, then the standard AWT paints
+		Paint spaint = null;
+		if (area != null) {
+			spaint = BatikPaintUtils.fromBatikPaint(paint, area);
+			if (spaint == null) {
+				spaint = G2DUtils.fromAwtPaint(paint, area);
+			}
+		}
+		if (spaint == null) {
+			spaint = BatikPaintUtils.fromBatikPaint(paint);
+		}
+		return spaint != null ? spaint : G2DUtils.fromAwtPaint(paint);
+	}
+
+	@Override
+	protected Paint paintFor(final Rectangle2D area) {
+		final Paint spaint = BatikPaintUtils.fromBatikPaint(this.paint, area);
+		return spaint != null ? spaint : super.paintFor(area);
+	}
+
+	/**
 	 * Converts a Batik PatternPaint to this library's Pattern type.
 	 *
 	 * @param patternPaint the Batik pattern paint to convert
-	 * @return the converted pattern
+	 * @return the converted pattern, or a clear colour for one whose transform leaves it no area
 	 */
-	private Pattern convertPatternPaint(final PatternPaint patternPaint) {
+	static Paint convertPatternPaint(final PatternPaint patternPaint) {
 		final Rectangle2D rect = patternPaint.getPatternRect();
 		final Image image = new Tile(patternPaint.getGraphicsNode(), rect.getX(), rect.getY(), rect.getWidth(),
 				rect.getHeight());
@@ -102,7 +126,7 @@ public class SVGBridgeGraphics2D extends BridgeGraphics2D {
 		final var at = new AffineTransform(patternPaint.getPatternTransform());
 		at.translate(rect.getX(), rect.getY());
 
-		return new Pattern(image, at);
+		return at.getDeterminant() == 0 ? RGBAColor.create(0, 0, 0, 0) : new Pattern(image, at);
 	}
 
 	/**

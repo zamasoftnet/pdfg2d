@@ -1,8 +1,15 @@
 package net.zamasoft.pdfg2d.pdf.util.encryption;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Arrays;
 
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
@@ -12,6 +19,7 @@ import net.zamasoft.pdfg2d.pdf.params.Permissions;
 import net.zamasoft.pdfg2d.pdf.params.V1EncryptionParams;
 import net.zamasoft.pdfg2d.pdf.params.V2EncryptionParams;
 import net.zamasoft.pdfg2d.pdf.params.V4EncryptionParams;
+import net.zamasoft.pdfg2d.pdf.params.V5EncryptionParams;
 
 /**
  * Handles PDF standard security handler key derivation and encryption
@@ -104,7 +112,7 @@ public class Encryption {
 			// derivation below; it is written by its own routine.
 			this.cfm = V4EncryptionParams.CFM.AESV3;
 			this.length = 32;
-			this.key = this.writeV5(mainFlow, (net.zamasoft.pdfg2d.pdf.params.V5EncryptionParams) params);
+			this.key = this.writeV5(mainFlow, (V5EncryptionParams) params);
 			return;
 		}
 
@@ -333,9 +341,9 @@ public class Encryption {
 	 * @return the file encryption key (32 bytes)
 	 * @throws IOException if writing fails
 	 */
-	private byte[] writeV5(final PDFFragmentOutput mainFlow, final net.zamasoft.pdfg2d.pdf.params.V5EncryptionParams params)
+	private byte[] writeV5(final PDFFragmentOutput mainFlow, final V5EncryptionParams params)
 			throws IOException {
-		final var random = new java.security.SecureRandom();
+		final var random = new SecureRandom();
 		final MessageDigest sha256;
 		try {
 			sha256 = MessageDigest.getInstance("SHA-256");
@@ -461,8 +469,8 @@ public class Encryption {
 	private static byte[] utf8(final String s) {
 		// SASLprep is required by the spec; for the printable ASCII/BMP
 		// passwords used here plain UTF-8 (truncated to 127 bytes) matches.
-		final byte[] b = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-		return (b.length <= 127) ? b : java.util.Arrays.copyOf(b, 127);
+		final byte[] b = s.getBytes(StandardCharsets.UTF_8);
+		return (b.length <= 127) ? b : Arrays.copyOf(b, 127);
 	}
 
 	private static byte[] concat(final byte[]... parts) {
@@ -496,16 +504,16 @@ public class Encryption {
 
 			for (var round = 0;; ++round) {
 				// K1 = 64 repetitions of (password || K || userKey[0..48])
-				final var one = concat(password, k, userKey != null ? java.util.Arrays.copyOf(userKey, 48) : new byte[0]);
+				final var one = concat(password, k, userKey != null ? Arrays.copyOf(userKey, 48) : new byte[0]);
 				final byte[] k1 = new byte[one.length * 64];
 				for (var i = 0; i < 64; ++i) {
 					System.arraycopy(one, 0, k1, i * one.length, one.length);
 				}
 				// E = AES-128-CBC(key = K[0..16], iv = K[16..32], K1), no pad
-				final var cipher = javax.crypto.Cipher.getInstance("AES/CBC/NoPadding");
-				cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,
-						new javax.crypto.spec.SecretKeySpec(k, 0, 16, "AES"),
-						new javax.crypto.spec.IvParameterSpec(k, 16, 16));
+				final var cipher = Cipher.getInstance("AES/CBC/NoPadding");
+				cipher.init(Cipher.ENCRYPT_MODE,
+						new SecretKeySpec(k, 0, 16, "AES"),
+						new IvParameterSpec(k, 16, 16));
 				final byte[] e = cipher.doFinal(k1);
 				// Modulo 3 of the first 16 bytes selects the digest.
 				var mod = 0;
@@ -526,7 +534,7 @@ public class Encryption {
 					break;
 				}
 			}
-			return java.util.Arrays.copyOf(k, 32);
+			return Arrays.copyOf(k, 32);
 		} catch (Exception e) {
 			throw new RuntimeException(e);
 		}
@@ -535,10 +543,10 @@ public class Encryption {
 	/** AES-256-CBC with a zero IV and no padding (for UE/OE key wrapping). */
 	private static byte[] aesNoPadNoIV(final byte[] key, final byte[] data, final boolean encrypt) {
 		try {
-			final var cipher = javax.crypto.Cipher.getInstance("AES/CBC/NoPadding");
-			cipher.init(encrypt ? javax.crypto.Cipher.ENCRYPT_MODE : javax.crypto.Cipher.DECRYPT_MODE,
-					new javax.crypto.spec.SecretKeySpec(key, "AES"),
-					new javax.crypto.spec.IvParameterSpec(new byte[16]));
+			final var cipher = Cipher.getInstance("AES/CBC/NoPadding");
+			cipher.init(encrypt ? Cipher.ENCRYPT_MODE : Cipher.DECRYPT_MODE,
+					new SecretKeySpec(key, "AES"),
+					new IvParameterSpec(new byte[16]));
 			return cipher.doFinal(data);
 		} catch (Exception e) {
 			throw new RuntimeException(e);
@@ -548,8 +556,8 @@ public class Encryption {
 	/** AES-256-ECB with no padding (for the 16-byte Perms block). */
 	private static byte[] aesEcbNoPad(final byte[] key, final byte[] data) {
 		try {
-			final var cipher = javax.crypto.Cipher.getInstance("AES/ECB/NoPadding");
-			cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"));
+			final var cipher = Cipher.getInstance("AES/ECB/NoPadding");
+			cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"));
 			return cipher.doFinal(data);
 		} catch (Exception e) {
 			throw new RuntimeException(e);

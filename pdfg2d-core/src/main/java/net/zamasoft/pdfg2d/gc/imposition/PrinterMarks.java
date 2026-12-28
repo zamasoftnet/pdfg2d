@@ -34,8 +34,16 @@ public final class PrinterMarks {
 	/** Line width of the marks, in points. */
 	public static final double LINE_WIDTH = 0.3;
 
+	/** The shortest line of a mark that can still be used, in points: 3 mm. */
+	public static final double MIN_LENGTH = 3 * 72 / 25.4;
+
 	private PrinterMarks() {
 		// static use only
+	}
+
+	/** How far from the page a center mark crosses its line: twice the bleed, but inside the margin it stands in. */
+	private static double crossing(final double margin, final double cuttingMargin) {
+		return Math.min(cuttingMargin * 2.0, (cuttingMargin + margin) / 2.0);
 	}
 
 	private static void prepareStroke(final GC gc) {
@@ -113,9 +121,9 @@ public final class PrinterMarks {
 			final var middle = pageWidth / 2.0 + trims.left();
 			final var lmiddle = middle - (trims.left() + trims.right()) / 2.0;
 			final var rmiddle = middle + (trims.left() + trims.right()) / 2.0;
-			final var tmiddle = trims.top() - cuttingMargin * 2.0;
+			final var tmiddle = trims.top() - crossing(trims.top(), cuttingMargin);
 			final var touter = trims.top() - cuttingMargin;
-			final var bmiddle = pageHeight + trims.top() + cuttingMargin * 2.0;
+			final var bmiddle = pageHeight + trims.top() + crossing(trims.bottom(), cuttingMargin);
 			final var bouter = pageHeight + trims.top() + cuttingMargin;
 			final var bottom = pageHeight + trims.top() + trims.bottom();
 
@@ -129,12 +137,12 @@ public final class PrinterMarks {
 		}
 
 		{
-			final var lmiddle = trims.left() - cuttingMargin * 2.0;
+			final var lmiddle = trims.left() - crossing(trims.left(), cuttingMargin);
 			final var middle = pageHeight / 2.0 + trims.top();
 			final var tmiddle = middle - (trims.top() + trims.bottom()) / 2.0;
 			final var bmiddle = middle + (trims.top() + trims.bottom()) / 2.0;
 			final var louter = trims.left() - cuttingMargin;
-			final var rmiddle = pageWidth + trims.left() + cuttingMargin * 2.0;
+			final var rmiddle = pageWidth + trims.left() + crossing(trims.right(), cuttingMargin);
 			final var router = pageWidth + trims.left() + cuttingMargin;
 			final var right = pageWidth + trims.left() + trims.right();
 

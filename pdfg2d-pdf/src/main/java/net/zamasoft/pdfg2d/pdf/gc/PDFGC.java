@@ -1,8 +1,10 @@
 package net.zamasoft.pdfg2d.pdf.gc;
 
+import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.FlatteningPathIterator;
 import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Rectangle2D;
@@ -11,10 +13,14 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
@@ -41,6 +47,10 @@ import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 import net.zamasoft.pdfg2d.g2d.gc.G2DGC;
 import net.zamasoft.pdfg2d.g2d.image.RasterImageImpl;
 import net.zamasoft.pdfg2d.g2d.util.RasterEffects;
+import net.zamasoft.pdfg2d.gc.paint.SpotColor;
+import net.zamasoft.pdfg2d.gc.text.TextClip;
+import net.zamasoft.pdfg2d.gc.text.TextRole;
+import net.zamasoft.pdfg2d.pdf.PDFOptionalContentGroup;
 
 /* PDF Operator Reference
  * 
@@ -232,7 +242,9 @@ public class PDFGC implements GC, Closeable {
 			double lineWidth,
 			LineCap lineCap,
 			LineJoin lineJoin,
+			double miterLimit,
 			double[] linePattern,
+			double linePhase,
 			Paint strokePaint,
 			Paint fillPaint,
 			TextMode textMode,
@@ -249,7 +261,9 @@ public class PDFGC implements GC, Closeable {
 					gc.lineWidth,
 					gc.lineCap,
 					gc.lineJoin,
+					gc.miterLimit,
 					gc.linePattern,
+					gc.linePhase,
 					gc.strokePaint,
 					gc.fillPaint,
 					gc.textMode,
@@ -270,7 +284,9 @@ public class PDFGC implements GC, Closeable {
 			gc.lineWidth = this.lineWidth;
 			gc.lineCap = this.lineCap;
 			gc.lineJoin = this.lineJoin;
+			gc.miterLimit = this.miterLimit;
 			gc.linePattern = this.linePattern;
+			gc.linePhase = this.linePhase;
 			gc.strokePaint = this.strokePaint;
 			gc.fillPaint = this.fillPaint;
 			gc.textMode = this.textMode;
@@ -284,14 +300,14 @@ public class PDFGC implements GC, Closeable {
 
 		GraphicsState withXState(final XGraphicsState xState) {
 			return new GraphicsState(
-					xState, lineWidth, lineCap, lineJoin, linePattern, strokePaint, fillPaint,
+					xState, lineWidth, lineCap, lineJoin, miterLimit, linePattern, linePhase, strokePaint, fillPaint,
 					textMode, strokeAlpha, fillAlpha, strokeOverprint, fillOverprint,
 					actualTransform, blendMode);
 		}
 
 		GraphicsState withoutXState() {
 			return new GraphicsState(
-					null, lineWidth, lineCap, lineJoin, linePattern, strokePaint, fillPaint,
+					null, lineWidth, lineCap, lineJoin, miterLimit, linePattern, linePhase, strokePaint, fillPaint,
 					textMode, strokeAlpha, fillAlpha, strokeOverprint, fillOverprint,
 					actualTransform, blendMode);
 		}
@@ -304,7 +320,9 @@ public class PDFGC implements GC, Closeable {
 			double lineWidth,
 			LineCap lineCap,
 			LineJoin lineJoin,
+			double miterLimit,
 			double[] linePattern,
+			double linePhase,
 			Paint strokePaint,
 			Paint fillPaint,
 			float fillAlpha,
@@ -314,18 +332,23 @@ public class PDFGC implements GC, Closeable {
 			double letterSpacing,
 			TextMode textMode,
 			String smask,
+			boolean riWritten,
+			int coordinatePrecision,
 			BlendMode blendMode) {
 
+		// PDF and every other GC start with butt caps: taken for square ones, the first square stroke got none (2026-12-27).
 		static final XGraphicsState INITIAL = new XGraphicsState(
-				1, LineCap.SQUARE, LineJoin.MITER, STROKE_SOLID, GrayColor.BLACK, GrayColor.BLACK,
-				1, 1, CMYKColor.OVERPRINT_NONE, CMYKColor.OVERPRINT_NONE, 0, TextMode.FILL, null, BlendMode.NORMAL);
+				1, LineCap.BUTT, LineJoin.MITER, 10, STROKE_SOLID, 0, GrayColor.BLACK, GrayColor.BLACK,
+				1, 1, CMYKColor.OVERPRINT_NONE, CMYKColor.OVERPRINT_NONE, 0, TextMode.FILL, null, false, 0, BlendMode.NORMAL);
 
 		XGraphicsState(final PDFGC gc) {
 			this(
 					gc.xlineWidth,
 					gc.xlineCap,
 					gc.xlineJoin,
+					gc.xmiterLimit,
 					gc.xlinePattern,
+					gc.xlinePhase,
 					gc.xstrokePaint,
 					gc.xfillPaint,
 					gc.xfillAlpha,
@@ -335,6 +358,8 @@ public class PDFGC implements GC, Closeable {
 					gc.xletterSpacing,
 					gc.xtextMode,
 					gc.xsmask,
+					gc.riWritten,
+					gc.out.getCoordinatePrecision(),
 					gc.xblendMode);
 		}
 
@@ -347,7 +372,9 @@ public class PDFGC implements GC, Closeable {
 			gc.xlineWidth = this.lineWidth;
 			gc.xlineCap = this.lineCap;
 			gc.xlineJoin = this.lineJoin;
+			gc.xmiterLimit = this.miterLimit;
 			gc.xlinePattern = this.linePattern;
+			gc.xlinePhase = this.linePhase;
 			gc.xstrokePaint = this.strokePaint;
 			gc.xfillPaint = this.fillPaint;
 			gc.xletterSpacing = this.letterSpacing;
@@ -357,6 +384,8 @@ public class PDFGC implements GC, Closeable {
 			gc.xfillOverprint = this.fillOverprint;
 			gc.xstrokeOverprint = this.strokeOverprint;
 			gc.xsmask = this.smask;
+			gc.riWritten = this.riWritten;
+			gc.out.setCoordinatePrecision(this.coordinatePrecision);
 			gc.xblendMode = this.blendMode;
 		}
 	}
@@ -367,7 +396,9 @@ public class PDFGC implements GC, Closeable {
 		this.lineWidth = initial.lineWidth;
 		this.lineCap = initial.lineCap;
 		this.lineJoin = initial.lineJoin;
+		this.miterLimit = initial.miterLimit;
 		this.linePattern = initial.linePattern;
+		this.linePhase = initial.linePhase;
 		this.strokePaint = initial.strokePaint;
 		// A null paint leaves the PDF fill color alone without reapplying a gradient's soft mask.
 		this.fillPaint = inheritFill ? null : initial.fillPaint;
@@ -404,7 +435,7 @@ public class PDFGC implements GC, Closeable {
 	private Shape clip = null;
 
 	/** Line cap style. */
-	private LineCap lineCap = LineCap.SQUARE;
+	private LineCap lineCap = LineCap.BUTT;
 
 	/** Current PDF line cap style. */
 	private LineCap xlineCap;
@@ -415,6 +446,12 @@ public class PDFGC implements GC, Closeable {
 	/** Current PDF line join style. */
 	private LineJoin xlineJoin;
 
+	/** Miter limit. */
+	private double miterLimit = 10;
+
+	/** Current PDF miter limit. */
+	private double xmiterLimit;
+
 	/** Line width. */
 	private double lineWidth = 1;
 
@@ -423,9 +460,11 @@ public class PDFGC implements GC, Closeable {
 
 	/** Line dash pattern. */
 	private double[] linePattern = STROKE_SOLID;
+	private double linePhase;
 
 	/** Current PDF line dash pattern. */
 	private double[] xlinePattern;
+	private double xlinePhase;
 
 	/** Stroke paint. */
 	Paint strokePaint = GrayColor.BLACK;
@@ -489,8 +528,6 @@ public class PDFGC implements GC, Closeable {
 
 	private final double[] cord = new double[6];
 
-	private int qDepth = 0;
-
 	/** Whether the default rendering intent has been written to this stream. */
 	private boolean riWritten = false;
 
@@ -499,6 +536,8 @@ public class PDFGC implements GC, Closeable {
 	 * suppresses nested marks (e.g. fills performed inside outline text).
 	 */
 	private boolean inMark = false;
+
+	int artifactDepth;
 
 	/** Whether this GC currently owns an {@code /ActualText} replacement span. */
 	private boolean inTextReplacement = false;
@@ -520,8 +559,8 @@ public class PDFGC implements GC, Closeable {
 	 * nothing (the usual {@code color: transparent} of {@code background-clip: text}): drawn as well, it came out
 	 * twice in MuPDF, pdfminer, pypdf and pdfplumber.
 	 */
-	private final java.util.Set<Text> clipShown = java.util.Collections
-			.newSetFromMap(new java.util.IdentityHashMap<>());
+	private final Set<Text> clipShown = Collections
+			.newSetFromMap(new IdentityHashMap<>());
 
 	@SuppressWarnings("unchecked")
 	PDFGC(final PDFGraphicsOutput out, final Map<Object, String> resourceCache) {
@@ -566,7 +605,7 @@ public class PDFGC implements GC, Closeable {
 	public boolean supports(final Capability capability) {
 		return switch (capability) {
 			case GAUSSIAN_BLUR, GROUP_FILTER, DROP_SHADOW -> this.pdfVersion.allowsTransparency();
-			case CONIC_GRADIENT -> this.pdfVersion.v >= PDFParams.Version.V_1_3.v;
+			case CONIC_GRADIENT, REPEATING_LINEAR_GRADIENT -> this.pdfVersion.v >= PDFParams.Version.V_1_3.v;
 			default -> false;
 		};
 	}
@@ -584,7 +623,10 @@ public class PDFGC implements GC, Closeable {
 	 */
 	@Override
 	public GroupImageGC createFilterGroup(final double width, final double height) {
-		return new RecorderGC.RecorderGroupImageGC(this.getFontManager(), width, height, true);
+		// A gradient that repeats is written out when no effect needs pixels (2026-12-27): with opacity alone the picture is a
+		// Form, and only one period of a radial gradient was drawn in it
+		return new RecorderGC.RecorderGroupImageGC(this.getFontManager(), width, height,
+				capability -> capability != Capability.REPEATING_GRADIENT);
 	}
 
 	@Override
@@ -597,6 +639,13 @@ public class PDFGC implements GC, Closeable {
 			return GC.super.drawGroupEffects(image, effects);
 		}
 
+		final String alt = recorded.getAltString();
+		try (final State figure = alt == null ? null : this.beginFigureScope(alt)) {
+			return this.drawRecordedGroup(recorded, effects);
+		}
+	}
+
+	private GroupEffectsResult drawRecordedGroup(final RecorderImage recorded, final GroupEffects effects) {
 		if (effects == null || effects.isIdentity()) {
 			this.drawImage(this.materialize(recorded));
 			return GroupEffectsResult.VECTOR;
@@ -622,6 +671,12 @@ public class PDFGC implements GC, Closeable {
 		final GroupImageGC group = this.createGroupImage(recorded.getWidth(), recorded.getHeight());
 		recorded.drawTo(group);
 		return group.finish();
+	}
+
+	/** Returns the work to do at document close before rasterizing the layer, or null if it is ready. */
+	@FunctionalInterface
+	public interface FilterReadiness {
+		Runnable pending(RecorderGC.Page page);
 	}
 
 	private GroupEffectsResult rasterizeGroup(final RecorderImage recorded, final GroupEffects effects) {
@@ -660,6 +715,35 @@ public class PDFGC implements GC, Closeable {
 			return this.drawFilterFallback(recorded);
 		}
 
+		final String recordedAlt = recorded.getAltString();
+		final String alt = recordedAlt == null || recordedAlt.isEmpty() ? "filter" : recordedAlt;
+		// A filter freezes missing icons into pixels. Reserve the layer in paint order and keep its scale (2026-12-27).
+		final var readiness = (FilterReadiness) this.getPdfWriter().getAttribute(FilterReadiness.class);
+		final Runnable pending = readiness == null ? null : readiness.pending(recorded.getPage());
+		if (pending == null) {
+			this.paintFilter(recorded, effects, region, localScale, alt);
+		} else {
+			final double width = recorded.getWidth(), height = recorded.getHeight();
+			try {
+				final String name = this.getPdfWriter().createDeferredForm(width, height, form -> {
+					pending.run();
+					((PDFGC) form).paintFilter(recorded, effects, region, localScale, alt);
+					return new Rectangle2D.Double(region.x / localScale, region.y / localScale,
+							region.width / localScale, region.height / localScale);
+				});
+				this.pendingAlt = alt;
+				this.drawPDFImage(name, width, height, true);
+			} catch (IOException e) {
+				throw new GraphicsException(e);
+			} finally {
+				this.pendingAlt = null;
+			}
+		}
+		return GroupEffectsResult.RASTERIZED;
+	}
+
+	private void paintFilter(final RecorderImage recorded, final GroupEffects effects, final BlurRegion region,
+			final double localScale, final String alt) {
 		final BufferedImage layer = new BufferedImage(region.width, region.height, BufferedImage.TYPE_INT_ARGB);
 		final var graphics = layer.createGraphics();
 		try {
@@ -679,14 +763,16 @@ public class PDFGC implements GC, Closeable {
 			RasterEffects.applyColorMatrix(planes, effects.colorMatrix());
 		}
 		RasterEffects.premultiply(planes);
-		if (blurSigma > 0) {
-			RasterEffects.filterBlur(planes, width, height, blurSigma);
+		if (effects.blurSigma() > 0) {
+			RasterEffects.filterBlur(planes, width, height, effects.blurSigma() * localScale);
 		}
+		final GroupEffects.DropShadow shadow = effects.dropShadow();
 		if (shadow != null) {
 			final Color color = shadow.color();
 			final float[] rgba = color == null ? new float[] { 0, 0, 0, 1 }
 					: new float[] { color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha() };
-			planes = RasterEffects.dropShadow(planes, width, height, shadowDx, shadowDy, shadowSigma, rgba);
+			planes = RasterEffects.dropShadow(planes, width, height, shadow.dx() * localScale,
+					shadow.dy() * localScale, Math.max(0, shadow.sigma()) * localScale, rgba);
 		}
 		if (effects.opacity() < 1) {
 			RasterEffects.scale(planes, (float) Math.max(0, effects.opacity()));
@@ -701,8 +787,6 @@ public class PDFGC implements GC, Closeable {
 			layer.flush();
 		}
 
-		final String recordedAlt = recorded.getAltString();
-		final String alt = recordedAlt == null || recordedAlt.isEmpty() ? "filter" : recordedAlt;
 		final float outerAlpha = this.fillAlpha;
 		try (final State state = this.begin()) {
 			this.setStrokePaint(GrayColor.BLACK);
@@ -713,9 +797,8 @@ public class PDFGC implements GC, Closeable {
 					region.x / localScale, region.y / localScale);
 			placement.scale(1 / localScale, 1 / localScale);
 			this.transform(placement);
-			this.drawImage(generated, alt);
+			this.drawImage(generated, "filter");
 		}
-		return GroupEffectsResult.RASTERIZED;
 	}
 
 	private GroupEffectsResult drawFilterFallback(final RecorderImage recorded) {
@@ -732,7 +815,7 @@ public class PDFGC implements GC, Closeable {
 	private static class FilterRasterGC extends G2DGC {
 		private static final Paint TRANSPARENT = RGBAColor.create(0, 0, 0, 0);
 
-		FilterRasterGC(final java.awt.Graphics2D graphics, final FontManager fontManager) {
+		FilterRasterGC(final Graphics2D graphics, final FontManager fontManager) {
 			super(graphics, fontManager);
 		}
 
@@ -840,7 +923,7 @@ public class PDFGC implements GC, Closeable {
 		private final BufferedImage image;
 		private final AffineTransform imageToUser;
 
-		FilterRasterGroupGC(final java.awt.Graphics2D graphics, final FontManager fontManager,
+		FilterRasterGroupGC(final Graphics2D graphics, final FontManager fontManager,
 				final BufferedImage image, final AffineTransform imageToUser) {
 			super(graphics, fontManager);
 			this.image = image;
@@ -1080,18 +1163,59 @@ public class PDFGC implements GC, Closeable {
 	 */
 	@Override
 	public State beginArtifactScope() throws GraphicsException {
+		return this.markScope(null);
+	}
+
+	@Override
+	public State beginFigureScope(final String alt) throws GraphicsException {
+		return this.markScope(alt.isEmpty() ? null : alt);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * In a tagged document running heads and what is shown again are artifacts, as PDF/UA wants them (2026-12-27: they were
+	 * read in the middle of the text on every page), and a ruby is a {@code Ruby} with its {@code RB} and {@code RT}.
+	 * </p>
+	 */
+	@Override
+	public State beginTextRole(final TextRole role) throws GraphicsException {
+		if (this.inMark || !this.out.isTagged()) {
+			return NO_OP_STATE;
+		}
+		final String part;
+		switch (role) {
+		case MARGIN, REPEATED:
+			return this.beginArtifactScope();
+		case RUBY:
+			part = "Ruby";
+			break;
+		case RUBY_BASE:
+			part = "RB";
+			break;
+		case RUBY_TEXT:
+			part = "RT";
+			break;
+		default:
+			return NO_OP_STATE;
+		}
+		this.out.beginStructPart(part);
+		return this.out::endStructPart;
+	}
+
+	private State markScope(final String alt) {
 		final boolean began;
 		try {
 			this.applyTransform();
 			this.applyClip();
-			began = this.beginArtifactTagged();
+			began = alt == null ? this.beginArtifactTagged() : this.beginTagged("Figure", alt) >= 0;
 		} catch (IOException e) {
 			throw new GraphicsException(e);
 		}
-		if (!began) {
-			// Nothing was opened (untagged output, or an enclosing mark is
-			// already active): closing must be a no-op.
-			return GC.NO_OP_STATE;
+		// Even untagged shadows must not duplicate a color glyph's extraction text (2026-12-27).
+		if (alt == null) {
+			++this.artifactDepth;
 		}
 		return new State() {
 			private boolean closed;
@@ -1103,7 +1227,10 @@ public class PDFGC implements GC, Closeable {
 				}
 				this.closed = true;
 				try {
-					PDFGC.this.endTagged(true);
+					if (alt == null) {
+						--PDFGC.this.artifactDepth;
+					}
+					PDFGC.this.endTagged(began);
 				} catch (IOException e) {
 					throw new GraphicsException(e);
 				}
@@ -1141,7 +1268,7 @@ public class PDFGC implements GC, Closeable {
 		try {
 			this.applyTransform();
 			this.applyClip();
-			this.out.beginActualText(java.util.Objects.requireNonNull(logicalText, "logicalText"));
+			this.out.beginActualText(Objects.requireNonNull(logicalText, "logicalText"));
 		} catch (IOException e) {
 			throw new GraphicsException(e);
 		}
@@ -1212,11 +1339,23 @@ public class PDFGC implements GC, Closeable {
 
 	@Override
 	public void setLinePattern(final double[] linePattern) {
+		this.setLinePattern(linePattern, 0);
+	}
+
+	@Override
+	public void setLinePattern(final double[] linePattern, final double phase) {
 		if (linePattern != null && linePattern.length > 0) {
 			this.linePattern = linePattern;
+			this.linePhase = phase;
 		} else {
 			this.linePattern = STROKE_SOLID;
+			this.linePhase = 0;
 		}
+	}
+
+	@Override
+	public double getLinePhase() {
+		return this.linePhase;
 	}
 
 	@Override
@@ -1232,6 +1371,16 @@ public class PDFGC implements GC, Closeable {
 	@Override
 	public LineJoin getLineJoin() {
 		return this.lineJoin;
+	}
+
+	@Override
+	public void setMiterLimit(final double miterLimit) {
+		this.miterLimit = miterLimit;
+	}
+
+	@Override
+	public double getMiterLimit() {
+		return this.miterLimit;
 	}
 
 	@Override
@@ -1290,7 +1439,7 @@ public class PDFGC implements GC, Closeable {
 					this.strokeOverprint = cmyk.getOverprint();
 				}
 			}
-			case net.zamasoft.pdfg2d.gc.paint.SpotColor spot -> {
+			case SpotColor spot -> {
 				if (fill) {
 					this.fillOverprint = spot.overprint();
 				} else {
@@ -1408,10 +1557,10 @@ public class PDFGC implements GC, Closeable {
 	 * </p>
 	 */
 	@Override
-	public void clipToText(final net.zamasoft.pdfg2d.gc.text.TextClip clip, final Painter painter)
+	public void clipToText(final TextClip clip, final Painter painter)
 			throws GraphicsException {
-		final List<net.zamasoft.pdfg2d.gc.text.TextClip.Run> shown = new ArrayList<>();
-		final List<net.zamasoft.pdfg2d.gc.text.TextClip.Run> outlined = new ArrayList<>();
+		final List<TextClip.Run> shown = new ArrayList<>();
+		final List<TextClip.Run> outlined = new ArrayList<>();
 		for (final var run : clip.getRuns()) {
 			(PDFTextRenderer.drawsAsOutlines(run.text()) ? outlined : shown).add(run);
 		}
@@ -1434,7 +1583,7 @@ public class PDFGC implements GC, Closeable {
 			}
 		}
 		if (!outlined.isEmpty()) {
-			final Shape outline = net.zamasoft.pdfg2d.gc.text.TextClip.outline(outlined, this.getFontManager());
+			final Shape outline = TextClip.outline(outlined, this.getFontManager());
 			try (final State state = this.begin()) {
 				this.clip(outline);
 				painter.paint(this);
@@ -1445,12 +1594,14 @@ public class PDFGC implements GC, Closeable {
 	@Override
 	public void fill(final Shape shape) throws GraphicsException {
 		try {
-			this.applyStates();
+			this.applyStates(TextMode.FILL);
 			// An empty rectangle paints nothing. Return before the artifact mark is opened: returning
 			// after it left /Artifact BMC unclosed on tagged pages, and every later text and image on
 			// the page lost its marked content (2026-10-04)
 			if (shape instanceof Rectangle2D r
-					&& (this.out.equals(r.getWidth(), 0.0) || this.out.equals(r.getHeight(), 0.0))) {
+					? this.out.same(r.getWidth(), 0) || this.out.same(r.getHeight(), 0)
+					: isEmpty(shape)) {
+				// Written as 0, it would be a hairline of the reader's own width
 				return;
 			}
 			// Plain vector paths default to artifacts (typically decoration
@@ -1482,10 +1633,13 @@ public class PDFGC implements GC, Closeable {
 	@Override
 	public void draw(final Shape shape) throws GraphicsException {
 		try {
-			this.applyStates();
+			this.applyStates(TextMode.STROKE);
+			if (isEmpty(shape)) {
+				return;
+			}
 			final var marked = this.beginArtifactTagged();
 			final boolean close;
-			if (shape instanceof Rectangle2D r) {
+			if (shape instanceof Rectangle2D r && this.strokesAsRectangle(r)) {
 				close = false;
 				this.plotRect(r);
 			} else {
@@ -1504,10 +1658,13 @@ public class PDFGC implements GC, Closeable {
 	public void fillDraw(final Shape shape) throws GraphicsException {
 		try {
 			this.applyStates();
+			if (isEmpty(shape)) {
+				return;
+			}
 			final var marked = this.beginArtifactTagged();
 			final int winding;
 			final boolean close;
-			if (shape instanceof Rectangle2D r) {
+			if (shape instanceof Rectangle2D r && this.strokesAsRectangle(r)) {
 				winding = PathIterator.WIND_NON_ZERO;
 				close = false;
 				this.plotRect(r);
@@ -1558,16 +1715,15 @@ public class PDFGC implements GC, Closeable {
 			this.applyStates();
 			try (final var state = this.begin()) {
 				// Images are real content: tag as Figure with an alternate
-				// description when available.
-				final var alt = (this.pendingAlt != null) ? this.pendingAlt : "Image";
-				final var mcid = this.beginTagged("Figure", alt);
+				// description when available. One with an empty description is decoration, and a layer of the page
+				// is what is drawn in it: loose translucent text was a figure named "Image" (2026-12-27).
+				final var alt = this.pendingAlt;
+				final var marked = alt == null && form ? this.beginTagged("P", null) >= 0
+						: alt != null && alt.isEmpty() ? this.beginArtifactTagged()
+								: this.beginTagged("Figure", alt == null ? "Image" : alt) >= 0;
 
 				this.gsave();
-				this.out.writeReal(width);
-				this.out.writeReal(0);
-				this.out.writeReal(0);
-				this.out.writeReal(height);
-				this.out.writePosition(0, height);
+				this.out.writeMatrix(form ? 1 : width, 0, 0, form ? 1 : height, 0, this.out.getOriginY() - height);
 				this.out.writeOperator("cm");
 
 				if (form) {
@@ -1578,7 +1734,7 @@ public class PDFGC implements GC, Closeable {
 				this.out.writeOperator("Do");
 
 				state.close();
-				this.endTagged(mcid >= 0);
+				this.endTagged(marked);
 			}
 		} catch (IOException e) {
 			throw new GraphicsException(e);
@@ -1610,11 +1766,7 @@ public class PDFGC implements GC, Closeable {
 				final var mcid = this.beginTagged("P", null);
 
 				this.gsave();
-				this.out.writeReal(1);
-				this.out.writeReal(0);
-				this.out.writeReal(0);
-				this.out.writeReal(1);
-				this.out.writePosition(0, height);
+				this.out.writeMatrix(1, 0, 0, 1, 0, this.out.getOriginY() - height);
 				this.out.writeOperator("cm");
 
 				this.resetFormState(true);
@@ -1701,7 +1853,7 @@ public class PDFGC implements GC, Closeable {
 	 * @param layer the layer to attribute content to
 	 * @throws GraphicsException if an I/O error occurs
 	 */
-	public void beginLayer(final net.zamasoft.pdfg2d.pdf.PDFOptionalContentGroup layer) throws GraphicsException {
+	public void beginLayer(final PDFOptionalContentGroup layer) throws GraphicsException {
 		try {
 			this.applyStates();
 			this.out.useResource("Properties", layer.getResourceName());
@@ -1762,6 +1914,21 @@ public class PDFGC implements GC, Closeable {
 		}
 	}
 
+	// A small viewBox magnifies local rounding errors in both the path and its clip (2026-12-27).
+	private double pathScale() {
+		final var t = this.actualTransform;
+		return t == null ? 1 : Math.max(Math.abs(t.getScaleX()) + Math.abs(t.getShearX()),
+				Math.abs(t.getScaleY()) + Math.abs(t.getShearY()));
+	}
+
+	private int pathPrecision() {
+		int digits = this.out.getPrecision();
+		for (double scale = this.pathScale(); scale > 4 && digits < 12; scale /= 10) {
+			++digits;
+		}
+		return digits;
+	}
+
 	/**
 	 * Outputs the current transform instruction (cm) and clears the transform
 	 * buffer.
@@ -1771,7 +1938,7 @@ public class PDFGC implements GC, Closeable {
 	protected void applyTransform() throws IOException {
 		if (this.transform != null) {
 			this.gsave();
-			this.out.writeTransform(this.transform);
+			this.out.writeTransform(this.transform, this.pathPrecision());
 			this.out.writeOperator("cm");
 			this.transform = null;
 		}
@@ -1788,8 +1955,11 @@ public class PDFGC implements GC, Closeable {
 			final int winding;
 			if (this.clip instanceof Rectangle2D r) {
 				winding = PathIterator.WIND_NON_ZERO;
-				this.out.writeRect(r.getX(), r.getY(), r.getWidth(), r.getHeight());
-				this.out.writeOperator("re");
+				this.plotRect(r);
+			} else if (isEmpty(this.clip)) {
+				// Without a path PDFium leaves W out, and a closed menu lay over the page in Chrome's viewer (2026-12-27)
+				winding = PathIterator.WIND_NON_ZERO;
+				this.plotRect(new Rectangle2D.Double());
 			} else {
 				final var i = this.clip.getPathIterator(null);
 				winding = i.getWindingRule();
@@ -1839,9 +2009,13 @@ public class PDFGC implements GC, Closeable {
 	 * @throws IOException if an I/O error occurs.
 	 */
 	protected void applyStates() throws IOException {
+		this.applyStates(TextMode.FILL_STROKE);
+	}
+
+	void applyStates(final TextMode mode) throws IOException {
 		final var out = this.out;
 
-		// Default rendering intent, once per content stream
+		// The first rendering intent may have been inside a saved state (2026-12-27).
 		if (!this.riWritten) {
 			this.riWritten = true;
 			final var ri = out.getPdfWriter().getParams().renderingIntent();
@@ -1857,10 +2031,10 @@ public class PDFGC implements GC, Closeable {
 		// Stroke
 		if (this.lineWidth != this.xlineWidth) {
 			this.xlineWidth = this.lineWidth;
-			out.writeReal(this.lineWidth);
+			out.writeRealCoefficient(this.lineWidth);
 			out.writeOperator("w");
 		}
-		if (this.lineCap != this.xlineCap) {
+		if (mode != TextMode.FILL && this.lineCap != this.xlineCap) {
 			this.xlineCap = this.lineCap;
 			out.writeInt(this.lineCap.code);
 			out.writeOperator("J");
@@ -1870,16 +2044,23 @@ public class PDFGC implements GC, Closeable {
 			out.writeInt(this.lineJoin.code);
 			out.writeOperator("j");
 		}
-		if (!Arrays.equals(this.linePattern, this.xlinePattern)) {
+		if (mode != TextMode.FILL && this.lineJoin == LineJoin.MITER && this.miterLimit != this.xmiterLimit) {
+			this.xmiterLimit = this.miterLimit;
+			out.writeReal(this.miterLimit);
+			out.writeOperator("M");
+		}
+		if (this.linePhase != this.xlinePhase || !Arrays.equals(this.linePattern, this.xlinePattern)) {
+			this.xlinePhase = this.linePhase;
 			this.xlinePattern = this.linePattern;
 			out.startArray();
 			if (this.linePattern != null) {
-				for (final var p : this.linePattern) {
-					out.writeReal(p);
+				// PDFium takes the last length of an odd array for the gap after it: written twice, all viewers agree (2026-12-27)
+				for (int i = 0; i < this.linePattern.length << (this.linePattern.length & 1); ++i) {
+					out.writeRealCoefficient(this.linePattern[i % this.linePattern.length]);
 				}
 			}
 			out.endArray();
-			out.writeInt(0);
+			out.writeRealCoefficient(this.linePhase);
 			out.writeOperator("d");
 		}
 
@@ -1923,14 +2104,13 @@ public class PDFGC implements GC, Closeable {
 			this.xfillPaint = this.fillPaint;
 		}
 
-		// Soft mask reproducing per-stop gradient alpha. Both paints share
-		// one mask state; the fill paint wins when both are alpha gradients.
+		// A PDF soft mask affects both channels, so ignore the idle paint (2026-12-27).
 		if (this.pdfVersion.allowsTransparency()) {
-			var desired = PaintResources.softMaskName(this, this.fillPaint);
-			if (desired == null) {
+			var desired = mode == TextMode.STROKE ? null : PaintResources.softMaskName(this, this.fillPaint);
+			if (desired == null && mode != TextMode.FILL) {
 				desired = PaintResources.softMaskName(this, this.strokePaint);
 			}
-			if (!java.util.Objects.equals(desired, this.xsmask)) {
+			if (!Objects.equals(desired, this.xsmask)) {
 				final var gsName = (desired != null) ? desired : PaintResources.smaskNoneName(this);
 				out.useResource("ExtGState", gsName);
 				out.writeName(gsName);
@@ -2049,13 +2229,9 @@ public class PDFGC implements GC, Closeable {
 	 * @throws IOException if an I/O error occurs
 	 */
 	void q() throws IOException {
-		++this.qDepth;
-		if (this.pdfVersion.v == PDFParams.Version.V_PDFA1B.v) {
-			if (this.qDepth > 28) {
-				throw new IllegalStateException("PDF/A-1 cannot nest graphic states more than 28 levels.");
-			}
+		if (this.out.saveState() > 28 && this.pdfVersion.v == PDFParams.Version.V_PDFA1B.v) {
+			throw new IllegalStateException("PDF/A-1 cannot nest graphic states more than 28 levels.");
 		}
-		this.out.writeOperator("q");
 	}
 
 	/**
@@ -2064,8 +2240,7 @@ public class PDFGC implements GC, Closeable {
 	 * @throws IOException if an I/O error occurs
 	 */
 	void Q() throws IOException {
-		--this.qDepth;
-		this.out.writeOperator("Q");
+		this.out.restoreState();
 	}
 
 	/**
@@ -2080,19 +2255,44 @@ public class PDFGC implements GC, Closeable {
 	}
 
 	/**
+	 * Whether the operator "re" draws the outline. It starts at the bottom left, so the dashes of a rectangle, which start
+	 * at its top left, came on other sides (2026-12-27).
+	 */
+	private boolean strokesAsRectangle(final Rectangle2D r) {
+		return this.linePattern == null || this.linePattern.length == 0 || r.isEmpty();
+	}
+
+	/** Whether the shape has no path at all ({@code <path/>} is closed and nothing else). */
+	private static boolean isEmpty(final Shape shape) {
+		if (shape instanceof Rectangle2D) {
+			return false;
+		}
+		final var i = shape.getPathIterator(null);
+		final var c = new double[6];
+		while (!i.isDone() && i.currentSegment(c) == PathIterator.SEG_CLOSE) {
+			i.next();
+		}
+		return i.isDone();
+	}
+
+	/**
 	 * Plots a path in the PDF.
 	 *
-	 * @param i The path iterator.
+	 * @param path The path iterator.
 	 * @return true if the path is closed.
 	 * @throws IOException if an I/O error occurs.
 	 */
-	protected boolean plot(final PathIterator i) throws IOException {
+	protected boolean plot(final PathIterator path) throws IOException {
+		// Readers flatten tiny curves to chords before zooming, turning circles into diamonds (2026-12-27).
+		final double scale = this.pathScale();
+		final var i = scale > 1000 ? new FlatteningPathIterator(path, 0.1 / scale) : path;
 		final var out = this.out;
 		final var c = this.cord;
 
 		// The current point (the end of the last segment), the last point written (a line to it is
 		// dropped), and the start of the subpath, where "h" leaves the current point (2026-10-04:
-		// the close kept the last point, so a quad or a line straight after a close was off)
+		// the close kept the last point, so a quad or a line straight after a close was off).
+		// A line without length is a dot with round caps, if it is all of its subpath (2026-12-27).
 		var curX = 0.0;
 		var curY = 0.0;
 		var writtenX = 0.0;
@@ -2100,6 +2300,7 @@ public class PDFGC implements GC, Closeable {
 		var startX = 0.0;
 		var startY = 0.0;
 		var first = true;
+		var dot = false;
 
 		while (!i.isDone()) {
 			final var type = i.currentSegment(c);
@@ -2107,11 +2308,13 @@ public class PDFGC implements GC, Closeable {
 				case PathIterator.SEG_LINETO -> {
 					final var x = c[0];
 					final var y = c[1];
-					if (first || !out.equals(x, writtenX) || !out.equals(y, writtenY)) {
+					if (first || !out.same(x, writtenX) || !out.same(y, writtenY)
+							|| dot && this.lineCap == LineCap.ROUND) {
 						out.writePosition(x, y);
 						out.writeOperator("l");
 						writtenX = x;
 						writtenY = y;
+						dot = false;
 					}
 					curX = x;
 					curY = y;
@@ -2122,6 +2325,7 @@ public class PDFGC implements GC, Closeable {
 					startY = curY = writtenY = c[1];
 					out.writePosition(curX, curY);
 					out.writeOperator("m");
+					dot = true;
 					first = false;
 				}
 				case PathIterator.SEG_CUBICTO -> {
@@ -2129,6 +2333,7 @@ public class PDFGC implements GC, Closeable {
 					out.writePosition(c[2], c[3]);
 					curX = writtenX = c[4];
 					curY = writtenY = c[5];
+					dot = false;
 					out.writePosition(curX, curY);
 					out.writeOperator("c");
 					first = false;
@@ -2142,6 +2347,7 @@ public class PDFGC implements GC, Closeable {
 					out.writePosition(ex * ONE_THIRD + cx * TWO_THIRD, ey * ONE_THIRD + cy * TWO_THIRD);
 					curX = writtenX = ex;
 					curY = writtenY = ey;
+					dot = false;
 					out.writePosition(curX, curY);
 					out.writeOperator("c");
 					first = false;

@@ -149,11 +149,13 @@ public class PDFGCBlurTest {
 			assertTrue(gc.supports(GC.Capability.CONIC_GRADIENT));
 			assertTrue(gc.supports(GC.Capability.GROUP_FILTER));
 			assertTrue(gc.supports(GC.Capability.DROP_SHADOW));
+			assertTrue(gc.supports(GC.Capability.REPEATING_LINEAR_GRADIENT));
 			for (final var capability : GC.Capability.values()) {
 				if (capability != GC.Capability.GAUSSIAN_BLUR
 						&& capability != GC.Capability.CONIC_GRADIENT
 						&& capability != GC.Capability.GROUP_FILTER
-						&& capability != GC.Capability.DROP_SHADOW) {
+						&& capability != GC.Capability.DROP_SHADOW
+						&& capability != GC.Capability.REPEATING_LINEAR_GRADIENT) {
 					assertFalse(gc.supports(capability), capability.toString());
 				}
 			}

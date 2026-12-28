@@ -1,10 +1,13 @@
 package net.zamasoft.pdfg2d.svg;
 
+import java.awt.geom.Rectangle2D;
+
 import org.apache.batik.ext.awt.LinearGradientPaint;
 import org.apache.batik.ext.awt.MultipleGradientPaint;
 import org.apache.batik.ext.awt.RadialGradientPaint;
 
 import net.zamasoft.pdfg2d.g2d.util.G2DUtils;
+import net.zamasoft.pdfg2d.g2d.util.RepeatedGradient;
 import net.zamasoft.pdfg2d.gc.paint.Color;
 import net.zamasoft.pdfg2d.gc.paint.LinearGradient;
 import net.zamasoft.pdfg2d.gc.paint.Paint;
@@ -28,8 +31,24 @@ final class BatikPaintUtils {
 	}
 
 	/**
+	 * Converts a gradient that repeats to one that shows its periods over an area.
+	 *
+	 * @param paint the AWT paint received from Batik
+	 * @param area  the area that is painted, in user space
+	 * @return the converted paint, or {@code null} for a paint that does not depend on the area
+	 */
+	static Paint fromBatikPaint(final java.awt.Paint paint, final Rectangle2D area) {
+		if (paint instanceof final MultipleGradientPaint gradient
+				&& gradient.getCycleMethod() != MultipleGradientPaint.NO_CYCLE) {
+			return RepeatedGradient.over(fromBatikPaint(paint), gradient.getCycleMethod() == MultipleGradientPaint.REFLECT,
+					area);
+		}
+		return null;
+	}
+
+	/**
 	 * Converts a Batik gradient paint, or returns {@code null} for paints
-	 * that are not Batik gradients (or use unsupported cycle methods).
+	 * that are not Batik gradients. Of a gradient that repeats it is one period.
 	 *
 	 * @param paint the AWT paint received from Batik
 	 * @return the converted paint, or {@code null}
@@ -51,9 +70,6 @@ final class BatikPaintUtils {
 					colors, gpaint.getTransform());
 		}
 		if (paint instanceof final LinearGradientPaint gpaint) {
-			if (gpaint.getCycleMethod() != MultipleGradientPaint.NO_CYCLE) {
-				return null;
-			}
 			final var fs = gpaint.getFractions();
 			final var fractions = new double[fs.length];
 			for (var i = 0; i < fs.length; ++i) {

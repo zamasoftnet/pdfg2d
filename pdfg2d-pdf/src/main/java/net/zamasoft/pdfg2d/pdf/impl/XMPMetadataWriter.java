@@ -3,9 +3,11 @@ package net.zamasoft.pdfg2d.pdf.impl;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HexFormat;
 
+import net.zamasoft.pdfg2d.pdf.FacturX;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 
@@ -30,7 +32,7 @@ final class XMPMetadataWriter {
 
 	static {
 		XMP_PADDING = new byte[80];
-		java.util.Arrays.fill(XMP_PADDING, (byte) ' ');
+		Arrays.fill(XMP_PADDING, (byte) ' ');
 		XMP_PADDING[79] = '\n';
 	}
 
@@ -128,7 +130,7 @@ final class XMPMetadataWriter {
 	static void write(final PDFFragmentOutputImpl xmpmetaFlow, final PDFParams.Version version, final int pdfuaPart,
 			final String author, final String creator, final String producer, final String title,
 			final String keywords, final long create, final long modify,
-			final net.zamasoft.pdfg2d.pdf.FacturX facturX, final byte[] fileId) throws IOException {
+			final FacturX facturX, final byte[] fileId) throws IOException {
 		xmpmetaFlow.startHash();
 
 		xmpmetaFlow.writeName("Type");

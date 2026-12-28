@@ -10,6 +10,18 @@ import net.zamasoft.pdfg2d.gc.text.TextControl;
  * @since 1.0
  */
 public abstract class Control extends TextControl {
+	private boolean trailing = false;
+
+	/**
+	 * Sets whether this control goes at the end of its line: the line breaks behind it only, not before it
+	 * ({@link TextControl#BREAK_AFTER}). It does not by default.
+	 *
+	 * @param trailing whether the line does not break before this control
+	 */
+	public void setTrailing(final boolean trailing) {
+		this.trailing = trailing;
+	}
+
 	/**
 	 * Returns the character offset of this control within the source string.
 	 *
@@ -41,7 +53,7 @@ public abstract class Control extends TextControl {
 
 	@Override
 	public String getString() {
-		return BREAK;
+		return this.trailing ? BREAK_AFTER : BREAK;
 	}
 
 	@Override

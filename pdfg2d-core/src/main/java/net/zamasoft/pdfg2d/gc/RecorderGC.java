@@ -23,8 +23,8 @@ import net.zamasoft.pdfg2d.gc.text.TextClip;
  */
 public class RecorderGC extends NoOpGC {
 	public sealed interface Command permits
-			Begin, End, BeginTextReplacement, EndTextReplacement, BeginTextRole, EndTextRole,
-			SetLineWidth, SetLinePattern, SetLineCap, SetLineJoin,
+			Begin, End, BeginScope, EndScope, BeginTextReplacement, EndTextReplacement, BeginTextRole, EndTextRole, SetReadingOrder,
+			SetLineWidth, SetLinePattern, SetLineCap, SetLineJoin, SetMiterLimit,
 			SetTextMode, SetStrokePaint, SetFillPaint, SetStrokeAlpha, SetFillAlpha, SetBlendMode,
 			Transform, Clip, ClipText, ResetState, DrawImage, DrawImageEffects, Fill, FillBlurred, Draw, FillDraw, DrawText {
 	}
@@ -33,6 +33,13 @@ public class RecorderGC extends NoOpGC {
 	}
 
 	public record End() implements Command {
+	}
+
+	/** A null name opens an artifact, otherwise a figure (2026-12-27). */
+	public record BeginScope(String alt) implements Command {
+	}
+
+	public record EndScope() implements Command {
 	}
 
 	/** Opens a semantic text-replacement scope during replay. */
@@ -59,16 +66,25 @@ public class RecorderGC extends NoOpGC {
 	public record EndTextRole() implements Command {
 	}
 
+	public record SetReadingOrder(long order) implements Command {
+	}
+
 	public record SetLineWidth(double width) implements Command {
 	}
 
-	public record SetLinePattern(double[] pattern) implements Command {
+	public record SetLinePattern(double[] pattern, double phase) implements Command {
+		public SetLinePattern(final double[] pattern) {
+			this(pattern, 0);
+		}
 	}
 
 	public record SetLineCap(LineCap lineCap) implements Command {
 	}
 
 	public record SetLineJoin(LineJoin lineJoin) implements Command {
+	}
+
+	public record SetMiterLimit(double miterLimit) implements Command {
 	}
 
 	public record SetTextMode(TextMode textMode) implements Command {
@@ -146,6 +162,23 @@ public class RecorderGC extends NoOpGC {
 	/** Nested replacement scopes are collapsed to their outermost scope. */
 	private boolean inTextReplacement;
 
+	private int scopeDepth;
+	private StringBuilder figureNames;
+
+	private void noteFigure(final String alt) {
+		if (alt == null || this.scopeDepth != 0 || !(this instanceof RecorderGroupImageGC)) {
+			return;
+		}
+		// A flattened PDF layer has only one paint for all its pictures (2026-12-27).
+		if (this.figureNames == null) {
+			this.figureNames = new StringBuilder();
+		}
+		if (!alt.isEmpty() && !this.figureNames.isEmpty()) {
+			this.figureNames.append(' ');
+		}
+		this.figureNames.append(alt);
+	}
+
 	/**
 	 * Creates a new RecorderGC.
 	 * 
@@ -192,6 +225,35 @@ public class RecorderGC extends NoOpGC {
 		final var state = super.begin();
 		this.target.add(new Begin());
 		return state;
+	}
+
+	@Override
+	public State beginArtifactScope() {
+		// A held page otherwise replays shadows as additional body text (2026-12-27).
+		return this.recordScope(null);
+	}
+
+	@Override
+	public State beginFigureScope(final String alt) {
+		this.noteFigure(alt);
+		return this.recordScope(alt);
+	}
+
+	private State recordScope(final String alt) {
+		++this.scopeDepth;
+		this.target.add(new BeginScope(alt));
+		return new State() {
+			private boolean closed;
+
+			@Override
+			public void close() {
+				if (!this.closed) {
+					this.closed = true;
+					--RecorderGC.this.scopeDepth;
+					RecorderGC.this.target.add(new EndScope());
+				}
+			}
+		};
 	}
 
 	@Override
@@ -248,6 +310,11 @@ public class RecorderGC extends NoOpGC {
 	}
 
 	@Override
+	public void setReadingOrder(final long order) {
+		this.target.add(new SetReadingOrder(order));
+	}
+
+	@Override
 	public void setLineWidth(final double lineWidth) {
 		super.setLineWidth(lineWidth);
 		this.target.add(new SetLineWidth(lineWidth));
@@ -255,15 +322,26 @@ public class RecorderGC extends NoOpGC {
 
 	@Override
 	public void setLinePattern(final double[] linePattern) {
+		this.setLinePattern(linePattern, 0);
+	}
+
+	@Override
+	public void setLinePattern(final double[] linePattern, final double phase) {
 		final double[] statePattern = linePattern == null ? null : linePattern.clone();
-		super.setLinePattern(statePattern);
-		this.target.add(new SetLinePattern(statePattern == null ? null : statePattern.clone()));
+		super.setLinePattern(statePattern, phase);
+		this.target.add(new SetLinePattern(statePattern == null ? null : statePattern.clone(), this.linePhase));
 	}
 
 	@Override
 	public void setLineJoin(final LineJoin lineJoin) {
 		super.setLineJoin(lineJoin);
 		this.target.add(new SetLineJoin(lineJoin));
+	}
+
+	@Override
+	public void setMiterLimit(final double miterLimit) {
+		super.setMiterLimit(miterLimit);
+		this.target.add(new SetMiterLimit(miterLimit));
 	}
 
 	@Override
@@ -345,13 +423,13 @@ public class RecorderGC extends NoOpGC {
 	@Override
 	public void drawImage(final Image image) throws GraphicsException {
 		super.drawImage(image);
-		this.growImageBounds(image, null);
+		this.noteImage(image, null);
 		this.target.add(new DrawImage(image));
 	}
 
 	@Override
 	public void drawImage(final Image image, final GroupEffects effects) throws GraphicsException {
-		this.growImageBounds(image, effects);
+		this.noteImage(image, effects);
 		this.target.add(new DrawImageEffects(image, snapshot(effects)));
 	}
 
@@ -409,12 +487,13 @@ public class RecorderGC extends NoOpGC {
 		this.growTransformedBounds(expand(bounds, Math.max(0, padding)));
 	}
 
-	private void growImageBounds(final Image image, final GroupEffects effects) {
+	private void noteImage(final Image image, final GroupEffects effects) {
 		if (image == null) {
 			return;
 		}
 		Rectangle2D bounds = null;
 		if (image instanceof RecorderImage recorded) {
+			this.noteFigure(recorded.getAltString());
 			bounds = recorded.getContentBounds();
 		}
 		if (bounds == null || bounds.isEmpty()) {
@@ -516,6 +595,12 @@ public class RecorderGC extends NoOpGC {
 	public static class RecorderImage extends NoOpImage {
 		protected final Page page;
 		private final Rectangle2D contentBounds;
+		private String alt;
+
+		@Override
+		public String getAltString() {
+			return this.alt;
+		}
 
 		/**
 		 * The recorder's state when the group was created, or {@code null} when
@@ -634,6 +719,8 @@ public class RecorderGC extends NoOpGC {
 			final RecorderImage image = new RecorderImage(this.width, this.height, page,
 					this.contentBoundsSnapshot());
 			image.created = this.created;
+			final StringBuilder names = super.figureNames;
+			image.alt = names == null ? null : names.toString();
 			return image;
 		}
 	}
@@ -689,15 +776,20 @@ public class RecorderGC extends NoOpGC {
 				switch (cmd) {
 					case Begin() -> states.push(gc.begin());
 					case End() -> states.pop().close();
+					case BeginScope(String alt) -> states.push(alt == null ? gc.beginArtifactScope() : gc.beginFigureScope(alt));
+					case EndScope() -> states.pop().close();
 					case BeginTextReplacement(String logicalText) ->
 						replacements.push(gc.beginTextReplacement(logicalText));
 					case EndTextReplacement() -> replacements.pop().close();
 					case BeginTextRole(net.zamasoft.pdfg2d.gc.text.TextRole role) -> roles.push(gc.beginTextRole(role));
 					case EndTextRole() -> roles.pop().close();
+					case SetReadingOrder(long order) -> gc.setReadingOrder(order);
 					case SetLineWidth(double width) -> gc.setLineWidth(width);
-					case SetLinePattern(double[] pattern) -> gc.setLinePattern(pattern == null ? null : pattern.clone());
+					case SetLinePattern(double[] pattern, double phase) ->
+						gc.setLinePattern(pattern == null ? null : pattern.clone(), phase);
 					case SetLineCap(LineCap lineCap) -> gc.setLineCap(lineCap);
 					case SetLineJoin(LineJoin lineJoin) -> gc.setLineJoin(lineJoin);
+					case SetMiterLimit(double miterLimit) -> gc.setMiterLimit(miterLimit);
 					case SetTextMode(TextMode textMode) -> gc.setTextMode(textMode);
 					case SetStrokePaint(Paint paint) -> gc.setStrokePaint(paint);
 					case SetFillPaint(Paint paint) -> gc.setFillPaint(paint);
@@ -708,9 +800,15 @@ public class RecorderGC extends NoOpGC {
 					case Clip(Shape shape) -> gc.clip(shape);
 					case ClipText(TextClip clip, List<Command> painted) -> gc.clipToText(clip, g -> replay(painted, g));
 					case ResetState() -> gc.resetState();
-					case DrawImage(Image image) -> gc.drawImage(materialize(image, gc));
-					case DrawImageEffects(Image image, GroupEffects effects) ->
-						gc.drawImage(materialize(image, gc), effects);
+					case DrawImage(Image image) -> gc.drawImage(materialize(image, gc, false));
+					case DrawImageEffects(Image image, GroupEffects effects) -> {
+						// A PDF Form loses the inner filter. Java2D must clip after filtering (2026-12-27).
+						if (image instanceof RecorderImage && gc.rasterizesGroupEffects()
+								&& gc.drawGroupEffects(image, effects) != GC.GroupEffectsResult.UNSUPPORTED) {
+							break;
+						}
+						gc.drawImage(materialize(image, gc, true), effects);
+					}
 					case Fill(Shape shape) -> gc.fill(shape);
 					case FillBlurred(Shape shape, double sigma) -> gc.fillBlurred(shape, sigma);
 					case Draw(Shape shape) -> gc.draw(shape);
@@ -720,7 +818,7 @@ public class RecorderGC extends NoOpGC {
 			}
 		}
 
-		private static Image materialize(final Image image, final GC gc) {
+		private static Image materialize(final Image image, final GC gc, final boolean filter) {
 			if (!(image instanceof RecorderImage recorded)) {
 				return image;
 			}
@@ -738,15 +836,20 @@ public class RecorderGC extends NoOpGC {
 				gc.setFillAlpha(created.fillAlpha());
 				gc.setStrokeAlpha(created.strokeAlpha());
 				gc.setBlendMode(created.blendMode());
-				try {
-					group = gc.createGroupImage(recorded.getWidth(), recorded.getHeight());
-				} finally {
+			}
+			try {
+				group = filter ? gc.createFilterGroup(recorded.getWidth(), recorded.getHeight())
+						: gc.createGroupImage(recorded.getWidth(), recorded.getHeight());
+			} finally {
+				if (swap) {
 					gc.setFillAlpha(fillAlpha);
 					gc.setStrokeAlpha(strokeAlpha);
 					gc.setBlendMode(blendMode);
 				}
-			} else {
-				group = gc.createGroupImage(recorded.getWidth(), recorded.getHeight());
+			}
+			// A gray SVG page may itself be recorded. Do not copy the layer just to record it again (2026-12-27).
+			if (group instanceof RecorderGroupImageGC) {
+				return recorded;
 			}
 			recorded.page.drawTo(group);
 			return group.finish();

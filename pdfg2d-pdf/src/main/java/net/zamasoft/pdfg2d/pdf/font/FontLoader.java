@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.pdf.font;
 
+import java.awt.Font;
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
@@ -19,8 +20,11 @@ import net.zamasoft.zstream.resolver.Source;
 import net.zamasoft.pdfg2d.font.table.Table;
 import net.zamasoft.pdfg2d.font.AbstractFontSource;
 import net.zamasoft.pdfg2d.font.BBox;
+import net.zamasoft.pdfg2d.font.FontFile;
 import net.zamasoft.pdfg2d.font.FontSource;
+import net.zamasoft.pdfg2d.font.VariableFontInstancer;
 import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
+import net.zamasoft.pdfg2d.font.table.Os2Table;
 import net.zamasoft.pdfg2d.gc.font.FontFace;
 import net.zamasoft.pdfg2d.gc.font.FontFamily;
 import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
@@ -47,7 +51,6 @@ import net.zamasoft.pdfg2d.pdf.font.type1.GlyphMap;
 import net.zamasoft.pdfg2d.pdf.font.type1.LetterType1FontSource;
 import net.zamasoft.pdfg2d.pdf.font.type1.SymbolicType1FontSource;
 import net.zamasoft.pdfg2d.pdf.font.util.MultimapUtils;
-import net.zamasoft.pdfg2d.util.NumberUtils;
 
 public final class FontLoader {
 	private static final Logger LOG = Logger.getLogger(FontLoader.class.getName());
@@ -95,7 +98,7 @@ public final class FontLoader {
 			// Font.createFont(int, File) has been a standard API since Java 5; call it directly.
 			// The TYPE1_FONT constant has the same value as the 1 passed by the reflection-based implementation.
 			try {
-				java.awt.Font awtFont = java.awt.Font.createFont(java.awt.Font.TYPE1_FONT, ttfFile);
+				Font awtFont = Font.createFont(Font.TYPE1_FONT, ttfFile);
 				list.add(FontLoader.readSystemFont(face, type, awtFont, nameToCMap));
 				return;
 			} catch (Exception e) {
@@ -184,7 +187,7 @@ public final class FontLoader {
 	 * @return
 	 * @throws IOException
 	 */
-	public static PDFFontSource readSystemFont(FontFace face, Type type, java.awt.Font awtFont,
+	public static PDFFontSource readSystemFont(FontFace face, Type type, Font awtFont,
 			Map<String, CMap> nameToCMap) throws IOException {
 		CIDFontSource source;
 		switch (type) {
@@ -321,7 +324,7 @@ public final class FontLoader {
 		return result;
 	}
 
-	public static void readSystemFont(FontFace face, List<FontSource> list, String types, java.awt.Font font,
+	public static void readSystemFont(FontFace face, List<FontSource> list, String types, Font font,
 			Map<String, CMap> nameToCMap) throws IOException {
 		if (types.indexOf("cid-keyed") != -1) {
 			list.add(FontLoader.readSystemFont(face, Type.CID_KEYED, font, nameToCMap));
@@ -390,7 +393,7 @@ public final class FontLoader {
 	 * so styleFromFile leaves it unchanged, while the @font-face path replaces it
 	 * with the descriptor (face.widthClass).
 	 */
-	private static void applyStyle(final net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource source, final FontFace face,
+	private static void applyStyle(final OpenTypeFontSource source, final FontFace face,
 			final boolean styleFromFile) {
 		boolean italic = face.fontStyle == Style.ITALIC;
 		Weight weight = face.fontWeight;
@@ -398,7 +401,7 @@ public final class FontLoader {
 			((AbstractFontSource) source).setWidthClass(face.widthClass);
 		}
 		if (styleFromFile) {
-			final net.zamasoft.pdfg2d.font.table.Os2Table os2 = (net.zamasoft.pdfg2d.font.table.Os2Table) source
+			final Os2Table os2 = (Os2Table) source
 					.getOpenTypeFont().getTable(Table.OS_2);
 			if (os2 != null) {
 				italic = (os2.fsSelection() & 0x01) != 0;
@@ -507,8 +510,8 @@ public final class FontLoader {
 	}
 
 	private static double[] wghtRange(final File fontFile) {
-		try (final net.zamasoft.pdfg2d.font.FontFile probe = new net.zamasoft.pdfg2d.font.FontFile(fontFile)) {
-			return net.zamasoft.pdfg2d.font.VariableFontInstancer.axisRange(probe.getSfntFile(), "wght");
+		try (final FontFile probe = new FontFile(fontFile)) {
+			return VariableFontInstancer.axisRange(probe.getSfntFile(), "wght");
 		} catch (final Exception e) {
 			LOG.log(Level.FINE, "Not a variable font: " + fontFile, e);
 			return null;

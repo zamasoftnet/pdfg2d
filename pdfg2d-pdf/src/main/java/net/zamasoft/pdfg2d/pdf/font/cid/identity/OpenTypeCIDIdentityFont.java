@@ -2,6 +2,8 @@ package net.zamasoft.pdfg2d.pdf.font.cid.identity;
 
 import java.awt.Shape;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 import net.zamasoft.pdfg2d.font.Glyph;
 import net.zamasoft.pdfg2d.font.GlyphBounds;
@@ -9,6 +11,7 @@ import net.zamasoft.pdfg2d.font.otf.OpenTypeFont;
 import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
+import net.zamasoft.pdfg2d.gc.font.FontFeatureSet;
 import net.zamasoft.pdfg2d.gc.font.util.FontUtils;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
@@ -37,7 +40,7 @@ class OpenTypeCIDIdentityFont extends OpenTypeFont implements PDFFont {
 	protected final IntList unicodes = new IntList();
 
 	/** Original characters for glyphs representing two or more characters (ligatures), for ToUnicode (2026-10-06). */
-	protected final java.util.Map<Integer, int[]> clusters = new java.util.HashMap<Integer, int[]>();
+	protected final Map<Integer, int[]> clusters = new HashMap<Integer, int[]>();
 
 	protected OpenTypeCIDIdentityFont(OpenTypeCIDIdentityFontSource metaFont, String name, ObjectRef fontRef) {
 		super(metaFont);
@@ -77,7 +80,7 @@ class OpenTypeCIDIdentityFont extends OpenTypeFont implements PDFFont {
 	 */
 	@Override
 	public int toGID(final int displayCodePoint, final int logicalCodePoint,
-			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+			final FontFeatureSet features) {
 		final int gid = super.toGID(displayCodePoint, features);
 		if (gid != 0) {
 			this.unicodes.set(gid, displayCodePoint);
@@ -171,13 +174,13 @@ class OpenTypeCIDIdentityFont extends OpenTypeFont implements PDFFont {
 	}
 
 	@Override
-	public int getLigature(int gid, int cid, net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+	public int getLigature(int gid, int cid, FontFeatureSet features) {
 		return -1;
 	}
 
 	@Override
 	public long getLongLigature(final int gid, final char[] ch, final int off, final int len,
-			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+			final FontFeatureSet features) {
 		return -1;
 	}
 }

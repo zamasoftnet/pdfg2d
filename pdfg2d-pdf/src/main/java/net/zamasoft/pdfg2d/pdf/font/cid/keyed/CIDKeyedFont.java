@@ -9,6 +9,7 @@ import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
+import net.zamasoft.pdfg2d.gc.text.GlyphAdvances;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
@@ -47,7 +48,7 @@ class CIDKeyedFont extends CIDFont {
 			// Native character encoding
 			char[] ch = text.getChars();
 			int clen = text.getCharCount();
-			final net.zamasoft.pdfg2d.gc.text.GlyphAdvances xadvances = text.xAdvances();
+			final GlyphAdvances xadvances = text.xAdvances();
 			if (xadvances == null) {
 				this.writeByte8(out, ch, 0, clen);
 				out.writeOperator("Tj");

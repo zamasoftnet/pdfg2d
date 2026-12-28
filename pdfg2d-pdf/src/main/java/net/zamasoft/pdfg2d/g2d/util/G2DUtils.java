@@ -1,11 +1,15 @@
 package net.zamasoft.pdfg2d.g2d.util;
 
 import java.awt.Canvas;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.LinearGradientPaint;
 import java.awt.MediaTracker;
+import java.awt.MultipleGradientPaint;
+import java.awt.RadialGradientPaint;
 import java.awt.TexturePaint;
 import java.awt.Toolkit;
 import java.awt.font.TextAttribute;
@@ -13,6 +17,8 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.IndexColorModel;
 import java.awt.image.WritableRaster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,6 +29,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.imageio.ImageReader;
+import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
@@ -44,6 +51,9 @@ import net.zamasoft.pdfg2d.gc.paint.RGBAColor;
 import net.zamasoft.pdfg2d.gc.paint.RGBColor;
 import net.zamasoft.pdfg2d.gc.paint.RadialGradient;
 import net.zamasoft.pdfg2d.gc.paint.SpreadMethod;
+
+import org.w3c.dom.NamedNodeMap;
+import org.w3c.dom.Node;
 
 /**
  * Utilities for converting between AWT and internal graphics objects.
@@ -73,9 +83,6 @@ public final class G2DUtils {
 		}
 		if (paint instanceof GradientPaint) {
 			GradientPaint gpaint = (GradientPaint) paint;
-			if (gpaint.isCyclic()) {
-				return null;
-			}
 			return new LinearGradient(gpaint.getPoint1().getX(), gpaint.getPoint1().getY(), gpaint.getPoint2().getX(),
 					gpaint.getPoint2().getY(), new double[] { 0, 1 },
 					new Color[] { fromAwtColor(gpaint.getColor1()), fromAwtColor(gpaint.getColor2()) },
@@ -83,10 +90,7 @@ public final class G2DUtils {
 		}
 		// The standard java.awt multi-stop gradients and the Batik ones used by
 		// the SVG bridge are distinct class hierarchies; both must be handled.
-		if (paint instanceof java.awt.LinearGradientPaint gpaint) {
-			if (gpaint.getCycleMethod() != java.awt.MultipleGradientPaint.CycleMethod.NO_CYCLE) {
-				return null;
-			}
+		if (paint instanceof LinearGradientPaint gpaint) {
 			float[] fs = gpaint.getFractions();
 			double[] fractions = new double[fs.length];
 			for (int i = 0; i < fs.length; ++i) {
@@ -101,10 +105,7 @@ public final class G2DUtils {
 					gpaint.getEndPoint().getX(), gpaint.getEndPoint().getY(), fractions, colors,
 					gpaint.getTransform());
 		}
-		if (paint instanceof java.awt.RadialGradientPaint gpaint) {
-			if (gpaint.getCycleMethod() != java.awt.MultipleGradientPaint.CycleMethod.NO_CYCLE) {
-				return null;
-			}
+		if (paint instanceof RadialGradientPaint gpaint) {
 			float[] fs = gpaint.getFractions();
 			double[] fractions = new double[fs.length];
 			for (int i = 0; i < fs.length; ++i) {
@@ -131,6 +132,35 @@ public final class G2DUtils {
 	}
 
 	/**
+	 * Converts a gradient that repeats, which PDF does not have, to one that shows the same colors over an area
+	 * (2026-12-26). {@link #fromAwtPaint(java.awt.Paint)} gives one period of it.
+	 *
+	 * @param paint the AWT paint
+	 * @param area  the area that is painted, in user space
+	 * @return the converted paint, {@code null} for a paint that does not depend on the area
+	 */
+	public static Paint fromAwtPaint(final java.awt.Paint paint, final Rectangle2D area) {
+		final boolean reflected;
+		if (paint instanceof final GradientPaint gradient) {
+			if (!gradient.isCyclic()) {
+				return null;
+			}
+			reflected = true;
+		} else if (paint instanceof final MultipleGradientPaint gradient) {
+			switch (gradient.getCycleMethod()) {
+				case REPEAT -> reflected = false;
+				case REFLECT -> reflected = true;
+				default -> {
+					return null;
+				}
+			}
+		} else {
+			return null;
+		}
+		return RepeatedGradient.over(fromAwtPaint(paint), reflected, area);
+	}
+
+	/**
 	 * Converts internal LinearGradient to AWT Paint.
 	 * 
 	 * @param gradient Internal LinearGradient
@@ -148,10 +178,10 @@ public final class G2DUtils {
 		for (int i = 0; i < cs.length; ++i) {
 			colors[i] = toAwtColor(cs[i]);
 		}
-		return new java.awt.LinearGradientPaint(new Point2D.Double(gradient.x1(), gradient.y1()),
+		return new LinearGradientPaint(new Point2D.Double(gradient.x1(), gradient.y1()),
 				new Point2D.Double(gradient.x2(), gradient.y2()), fractions, colors,
 				toCycleMethod(gradient.spread()),
-				java.awt.MultipleGradientPaint.ColorSpaceType.SRGB,
+				MultipleGradientPaint.ColorSpaceType.SRGB,
 				gradient.transform() != null ? gradient.transform() : new AffineTransform());
 	}
 
@@ -159,14 +189,14 @@ public final class G2DUtils {
 	 * Maps {@link SpreadMethod} to Java2D cycle modes (2026-08-29).
 	 * PAD -> NO_CYCLE, REPEAT -> REPEAT, REFLECT -> REFLECT.
 	 */
-	public static java.awt.MultipleGradientPaint.CycleMethod toCycleMethod(final SpreadMethod spread) {
+	public static MultipleGradientPaint.CycleMethod toCycleMethod(final SpreadMethod spread) {
 		if (spread == null) {
-			return java.awt.MultipleGradientPaint.CycleMethod.NO_CYCLE;
+			return MultipleGradientPaint.CycleMethod.NO_CYCLE;
 		}
 		return switch (spread) {
-			case REPEAT -> java.awt.MultipleGradientPaint.CycleMethod.REPEAT;
-			case REFLECT -> java.awt.MultipleGradientPaint.CycleMethod.REFLECT;
-			default -> java.awt.MultipleGradientPaint.CycleMethod.NO_CYCLE;
+			case REPEAT -> MultipleGradientPaint.CycleMethod.REPEAT;
+			case REFLECT -> MultipleGradientPaint.CycleMethod.REFLECT;
+			default -> MultipleGradientPaint.CycleMethod.NO_CYCLE;
 		};
 	}
 
@@ -193,6 +223,9 @@ public final class G2DUtils {
 			// color fills the area)
 			return lastColor(cs);
 		}
+		if (Math.hypot(gradient.fx() - gradient.cx(), gradient.fy() - gradient.cy()) > gradient.radius() * 1.0001) {
+			return new ConeGradientPaint(gradient);
+		}
 		float[] fractions = awtFractions(gradient.fractions());
 		java.awt.Color[] colors = new java.awt.Color[cs.length];
 		for (int i = 0; i < cs.length; ++i) {
@@ -200,10 +233,10 @@ public final class G2DUtils {
 		}
 		// Note: the focus point is (fx, fy); the previous Batik-based code
 		// passed the coordinates swapped.
-		return new java.awt.RadialGradientPaint(new Point2D.Double(gradient.cx(), gradient.cy()),
+		return new RadialGradientPaint(new Point2D.Double(gradient.cx(), gradient.cy()),
 				(float) gradient.radius(), new Point2D.Double(gradient.fx(), gradient.fy()), fractions, colors,
 				toCycleMethod(gradient.spread()),
-				java.awt.MultipleGradientPaint.ColorSpaceType.SRGB,
+				MultipleGradientPaint.ColorSpaceType.SRGB,
 				gradient.transform() != null ? gradient.transform() : new AffineTransform());
 	}
 
@@ -264,6 +297,8 @@ public final class G2DUtils {
 		return new java.awt.Color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha());
 	}
 
+	private static final double MAX_TILE_PIXELS = 1 << 23;
+
 	/**
 	 * Converts internal Pattern to AWT Paint.
 	 * 
@@ -277,16 +312,63 @@ public final class G2DUtils {
 		double height = image.getHeight();
 		BufferedImage bimage;
 		if (image instanceof RasterImageImpl) {
-			bimage = (BufferedImage) ((RasterImageImpl) image).getImage();
+			bimage = displayable(((RasterImageImpl) image).getImage());
 		} else {
-			// Truncating images smaller than 1 pt (e.g. px-to-pt conversion of a 1 px image) with (int) gives 0,
-			// preventing BufferedImage creation. Round up and ensure a minimum of 1 px.
-			bimage = new BufferedImage(Math.max(1, (int) Math.ceil(width)), Math.max(1, (int) Math.ceil(height)),
-					BufferedImage.TYPE_INT_ARGB);
-			Graphics2D bg = (Graphics2D) bimage.getGraphics();
+			// The pixels of the device, all of them drawn on (2026-12-27): with one pixel a unit the tiles were coarse at a
+			// higher resolution, and the rest of the last pixel left a line of the ground between them
+			final AffineTransform at = gc.getTransform() == null ? new AffineTransform() : new AffineTransform(gc.getTransform());
+			if (pattern.getTransform() != null) {
+				at.concatenate(pattern.getTransform());
+			}
+			double scale = gc.getRasterResolution() / 72
+					* Math.max(Math.hypot(at.getScaleX(), at.getShearY()), Math.hypot(at.getShearX(), at.getScaleY()));
+			scale = scale > 0 ? Math.min(scale, Math.sqrt(MAX_TILE_PIXELS / (width * height))) : 1;
+			final int w = Math.max(1, (int) Math.ceil(width * scale - 1e-4));
+			final int h = Math.max(1, (int) Math.ceil(height * scale - 1e-4));
+			bimage = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+			final Graphics2D bg = bimage.createGraphics();
+			if (gc instanceof G2DGC g2d) {
+				bg.setRenderingHints(g2d.getGraphics2D().getRenderingHints());
+			}
+			bg.scale(w / width, h / height);
 			image.drawTo(new G2DGC(bg, gc.getFontManager()));
+			bg.dispose();
 		}
 		return new TexturePaint(bimage, new Rectangle2D.Double(0, 0, width, height));
+	}
+
+	/**
+	 * The picture as Java2D shows it in its own colors (2026-12-27). Java2D takes the gray of a color model of its own
+	 * making, as a PNG of gray with an alpha channel gets, for linear light and lightens it: letters of the gray 128 on
+	 * a ground of 188 were not seen.
+	 *
+	 * @param image the decoded picture
+	 * @return the picture, or a copy of it in RGB
+	 */
+	public static BufferedImage displayable(final BufferedImage image) {
+		if (image.getType() != BufferedImage.TYPE_CUSTOM
+				|| !(image.getColorModel() instanceof final ComponentColorModel model)
+				|| model.getNumColorComponents() != 1) {
+			return image;
+		}
+		final int width = image.getWidth(), height = image.getHeight();
+		final BufferedImage out = new BufferedImage(width, height,
+				model.hasAlpha() ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+		final int[] row = new int[width];
+		Object pixel = null;
+		float[] components = null;
+		for (int y = 0; y < height; ++y) {
+			for (int x = 0; x < width; ++x) {
+				pixel = image.getRaster().getDataElements(x, y, pixel);
+				components = model.getNormalizedComponents(pixel, components, 0);
+				final float alpha = model.hasAlpha() ? components[1] : 1;
+				// (The model has divided a premultiplied sample by the alpha)
+				row[x] = Math.round(alpha * 255) << 24
+						| Math.max(0, Math.min(255, Math.round(components[0] * 255))) * 0x010101;
+			}
+			out.setRGB(0, y, width, 1, row, 0, width);
+		}
+		return out;
 	}
 
 	/**
@@ -451,8 +533,8 @@ public final class G2DUtils {
 		if (limit < 0) {
 			return;
 		}
-		final javax.imageio.stream.ImageInputStream input = reader
-				.getInput() instanceof final javax.imageio.stream.ImageInputStream in ? in : null;
+		final ImageInputStream input = reader
+				.getInput() instanceof final ImageInputStream in ? in : null;
 		long start = -1;
 		if (input != null) {
 			try {
@@ -465,10 +547,10 @@ public final class G2DUtils {
 		try {
 			width = reader.getWidth(0);
 			height = reader.getHeight(0);
-			final long[] screen = gifLogicalScreen(reader);
-			if (screen != null) {
-				width = Math.max(width, screen[0]);
-				height = Math.max(height, screen[1]);
+			final WebPFile.Canvas canvas = canvas(reader);
+			if (canvas != null) {
+				width = Math.max(width, canvas.width());
+				height = Math.max(height, canvas.height());
 			}
 		} catch (final IOException | RuntimeException e) {
 			throw new ImageTooLargeException(-1, -1, limit, e);
@@ -491,25 +573,80 @@ public final class G2DUtils {
 	}
 
 	/**
+	 * Returns the size of the image a reader has set: that of its canvas for a GIF or an animated WebP, whose first frame
+	 * alone the reader tells (2026-12-27).
+	 */
+	public static Dimension getSize(final ImageReader reader) throws IOException {
+		final WebPFile.Canvas canvas = canvas(reader);
+		return canvas == null ? new Dimension(reader.getWidth(0), reader.getHeight(0))
+				: new Dimension(canvas.width(), canvas.height());
+	}
+
+	/** Whether the reader returns the first frame alone, not the picture. */
+	public static boolean hasCanvas(final ImageReader reader) throws IOException {
+		return canvas(reader) != null;
+	}
+
+	/** Where the first frame of a GIF or of an animated WebP is, or null. */
+	private static WebPFile.Canvas canvas(final ImageReader reader) throws IOException {
+		if (reader.getInput() instanceof WebPInputStream webp) {
+			return webp.canvas();
+		}
+		final long[] screen = gifLogicalScreen(reader);
+		if (screen == null || screen[0] <= 0 || screen[1] <= 0) {
+			return null;
+		}
+		final var metadata = reader.getImageMetadata(0);
+		if (metadata != null) {
+			final var root = metadata.getAsTree("javax_imageio_gif_image_1.0");
+			for (var node = root.getFirstChild(); node != null; node = node.getNextSibling()) {
+				if ("ImageDescriptor".equals(node.getNodeName())) {
+					final var attrs = node.getAttributes();
+					return new WebPFile.Canvas((int) screen[0], (int) screen[1],
+							Integer.parseInt(attrs.getNamedItem("imageLeftPosition").getNodeValue()),
+							Integer.parseInt(attrs.getNamedItem("imageTopPosition").getNodeValue()));
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Returns the GIF logical screen dimensions (null for non-GIF images).
 	 */
 	private static long[] gifLogicalScreen(final ImageReader reader) throws IOException {
 		if (!"gif".equalsIgnoreCase(reader.getFormatName())) {
 			return null;
 		}
-		final javax.imageio.metadata.IIOMetadata stream = reader.getStreamMetadata();
+		final IIOMetadata stream = reader.getStreamMetadata();
 		if (stream == null) {
 			return null;
 		}
-		final org.w3c.dom.Node root = stream.getAsTree("javax_imageio_gif_stream_1.0");
-		for (org.w3c.dom.Node n = root.getFirstChild(); n != null; n = n.getNextSibling()) {
+		final Node root = stream.getAsTree("javax_imageio_gif_stream_1.0");
+		for (Node n = root.getFirstChild(); n != null; n = n.getNextSibling()) {
 			if ("LogicalScreenDescriptor".equals(n.getNodeName())) {
-				final org.w3c.dom.NamedNodeMap attrs = n.getAttributes();
+				final NamedNodeMap attrs = n.getAttributes();
 				return new long[] { Long.parseLong(attrs.getNamedItem("logicalScreenWidth").getNodeValue()),
 						Long.parseLong(attrs.getNamedItem("logicalScreenHeight").getNodeValue()) };
 			}
 		}
 		return null;
+	}
+
+	// ImageIO returns the first frame alone, losing the transparent margins (2026-12-27).
+	private static BufferedImage onCanvas(final ImageReader reader, final BufferedImage frame) throws IOException {
+		final WebPFile.Canvas canvas = canvas(reader);
+		if (canvas == null || canvas.width() == frame.getWidth() && canvas.height() == frame.getHeight()) {
+			return frame;
+		}
+		final var image = new BufferedImage(canvas.width(), canvas.height(), BufferedImage.TYPE_INT_ARGB);
+		final var graphics = image.createGraphics();
+		try {
+			graphics.drawImage(frame, canvas.x(), canvas.y(), null);
+		} finally {
+			graphics.dispose();
+		}
+		return image;
 	}
 
 	/**
@@ -597,12 +734,15 @@ public final class G2DUtils {
 
 					reader.setInput(imageIn);
 					buffer = reader.read(0);
-					if (buffer.getHeight() <= 4 && "gif".equalsIgnoreCase(reader.getFormatName())) {
-						final BufferedImage rows = readShortInterlacedGif(reader, imageIn);
-						if (rows != null) {
-							buffer = rows;
+					if ("gif".equalsIgnoreCase(reader.getFormatName())) {
+						if (buffer.getHeight() <= 4) {
+							final BufferedImage rows = readShortInterlacedGif(reader, imageIn);
+							if (rows != null) {
+								buffer = rows;
+							}
 						}
 					}
+					buffer = onCanvas(reader, buffer);
 				} catch (VirtualMachineError e1) {
 					throw e1;
 				} catch (Throwable e1) {
@@ -697,7 +837,7 @@ public final class G2DUtils {
 	/**
 	 * Decodes PNG with ImageIO and, if a gAMA chunk is present, applies the same gamma LUT
 	 * as the old JAI-based decoder (decoding exponent = 1 / (fileGamma × display exponent 2.2)).
-	 * Ignores gAMA if an sRGB chunk is present (as required by PNG and as the old decoder did).
+	 * Ignores fallback gAMA when sRGB or iCCP is present (2026-12-27).
 	 * Skips the LUT when effectively identity (standard gAMA=1/2.2).
 	 */
 	private static BufferedImage decodePngWithGamma(final ImageReader reader, final ImageInputStream imageIn)
@@ -708,21 +848,33 @@ public final class G2DUtils {
 		if (exponent == 1.0) {
 			return image;
 		}
-		final int[] lut = new int[256];
-		for (int i = 0; i < 256; ++i) {
-			// Same rounding as the old PNGImage.initGammaLut.
-			final int v = (int) (Math.pow(i / 255.0, exponent) * 255.0 + 0.5);
-			lut[i] = Math.min(v, 255);
+		// getRGB converts CS_GRAY to sRGB first, so applying gAMA to it brightens gray twice (2026-12-27).
+		final var raster = image.getRaster();
+		final var model = image.getColorModel();
+		final boolean indexed = model instanceof IndexColorModel;
+		final boolean gray = model.getNumColorComponents() == 1;
+		final int max = indexed ? 255 : (1 << raster.getSampleModel().getSampleSize(0)) - 1;
+		final int[] lut = new int[max + 1];
+		for (int i = 0; i <= max; ++i) {
+			lut[i] = (int) (Math.pow((double) i / max, exponent) * 255.0 + 0.5);
 		}
 		final int w = image.getWidth(), h = image.getHeight();
 		final BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		final int[] row = new int[w];
 		for (int y = 0; y < h; ++y) {
-			image.getRGB(0, y, w, 1, row, 0, w);
 			for (int x = 0; x < w; ++x) {
-				final int argb = row[x];
-				row[x] = (argb & 0xFF000000) | (lut[(argb >> 16) & 0xFF] << 16) | (lut[(argb >> 8) & 0xFF] << 8)
-						| lut[argb & 0xFF];
+				if (indexed) {
+					final int argb = model.getRGB(raster.getSample(x, y, 0));
+					row[x] = (argb & 0xFF000000) | (lut[(argb >> 16) & 255] << 16)
+							| (lut[(argb >> 8) & 255] << 8) | lut[argb & 255];
+				} else {
+					final int r = lut[raster.getSample(x, y, 0)];
+					final int g = gray ? r : lut[raster.getSample(x, y, 1)];
+					final int b = gray ? r : lut[raster.getSample(x, y, 2)];
+					final int a = model.hasAlpha()
+							? (raster.getSample(x, y, model.getNumColorComponents()) * 255 + max / 2) / max : 255;
+					row[x] = (a << 24) | (r << 16) | (g << 8) | b;
+				}
 			}
 			out.setRGB(0, y, w, 1, row, 0, w);
 		}
@@ -734,15 +886,15 @@ public final class G2DUtils {
 	 */
 	private static double pngGammaExponent(final ImageReader reader) {
 		try {
-			final org.w3c.dom.Node tree = reader.getImageMetadata(0).getAsTree("javax_imageio_png_1.0");
+			final Node tree = reader.getImageMetadata(0).getAsTree("javax_imageio_png_1.0");
 			Double fileGamma = null;
-			for (org.w3c.dom.Node node = tree.getFirstChild(); node != null; node = node.getNextSibling()) {
-				if ("sRGB".equals(node.getNodeName())) {
-					// Ignore gAMA if an sRGB chunk is present.
+			for (Node node = tree.getFirstChild(); node != null; node = node.getNextSibling()) {
+				if ("sRGB".equals(node.getNodeName()) || "iCCP".equals(node.getNodeName())) {
+					// A color profile takes precedence over the fallback gamma (2026-12-27).
 					return 1.0;
 				}
 				if ("gAMA".equals(node.getNodeName())) {
-					final org.w3c.dom.Node value = node.getAttributes().getNamedItem("value");
+					final Node value = node.getAttributes().getNamedItem("value");
 					fileGamma = Double.parseDouble(value.getNodeValue()) / 100000.0;
 				}
 			}

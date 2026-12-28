@@ -31,8 +31,7 @@ class BridgeGraphics2DDeviceScaleTest {
 				transforms.add(new AffineTransform((AffineTransform) a[0]));
 				return null;
 			default:
-				final Class<?> r = m.getReturnType();
-				return r == boolean.class ? false : r.isPrimitive() && r != void.class ? 0 : null;
+				return BridgeGraphics2DStateTest.nothing(m.getReturnType());
 			}
 		});
 	}
@@ -73,8 +72,7 @@ class BridgeGraphics2DDeviceScaleTest {
 					if (m.getName().equals("clip")) {
 						clips.add((java.awt.Shape) a[0]);
 					}
-					final Class<?> r = m.getReturnType();
-					return r == boolean.class ? false : r.isPrimitive() && r != void.class ? 0 : null;
+					return BridgeGraphics2DStateTest.nothing(m.getReturnType());
 				});
 		final BridgeGraphics2D g = new BridgeGraphics2D(gc);
 		g.setRasterBounds(new java.awt.Rectangle(0, 0, 10, 10));

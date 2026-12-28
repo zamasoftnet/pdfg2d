@@ -8,6 +8,7 @@ import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFNamedGraphicsOutput;
+import net.zamasoft.pdfg2d.pdf.PDFOptionalContentGroup;
 import net.zamasoft.pdfg2d.pdf.PDFWriter;
 
 /**
@@ -30,7 +31,7 @@ public abstract class PDFGroupImage extends PDFNamedGraphicsOutput implements Im
 	protected int ocgFlags = 0;
 
 	/** Optional content group applied to this Form XObject, or {@code null}. */
-	protected net.zamasoft.pdfg2d.pdf.PDFOptionalContentGroup ocgLayer = null;
+	protected PDFOptionalContentGroup ocgLayer = null;
 
 	/**
 	 * Constructs a PDFGroupImage.
@@ -66,7 +67,7 @@ public abstract class PDFGroupImage extends PDFNamedGraphicsOutput implements Im
 	 * @param layer the layer created by
 	 *              {@link net.zamasoft.pdfg2d.pdf.PDFWriter#createOptionalContentGroup}
 	 */
-	public void setOCG(final net.zamasoft.pdfg2d.pdf.PDFOptionalContentGroup layer) {
+	public void setOCG(final PDFOptionalContentGroup layer) {
 		this.ocgLayer = layer;
 	}
 

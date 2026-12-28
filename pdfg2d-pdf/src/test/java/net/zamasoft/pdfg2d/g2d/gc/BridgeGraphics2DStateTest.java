@@ -2,8 +2,10 @@ package net.zamasoft.pdfg2d.g2d.gc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.geom.AffineTransform;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +21,17 @@ import net.zamasoft.pdfg2d.gc.GC;
  * different PDFs.
  */
 class BridgeGraphics2DStateTest {
+	/** What a method that does nothing returns; an alpha is 1. */
+	static Object nothing(final Class<?> type) {
+		if (type == boolean.class) {
+			return false;
+		}
+		if (type == float.class) {
+			return 1f;
+		}
+		return type.isPrimitive() && type != void.class ? (Object) 0 : null;
+	}
+
 	/** A GC that records which of its states are opened and closed, and its clips and fills, in order. */
 	private static GC recordingGC(final List<String> log) {
 		final int[] next = { 0 };
@@ -31,8 +44,7 @@ class BridgeGraphics2DStateTest {
 			if (m.getName().equals("clip") || m.getName().equals("fill")) {
 				log.add(m.getName());
 			}
-			final Class<?> r = m.getReturnType();
-			return r == boolean.class ? false : r.isPrimitive() && r != void.class ? 0 : null;
+			return nothing(m.getReturnType());
 		});
 	}
 
@@ -101,5 +113,53 @@ class BridgeGraphics2DStateTest {
 		assertEquals(List.of("open s0"), log);
 		a.dispose();
 		assertEquals(List.of("open s0", "close s0"), log);
+	}
+
+	/** A GC whose alphas are those set, 0.5 at first, and that forgets them with its other state in resetState(). */
+	private static GC alphaGC(final float[] alphas) {
+		alphas[0] = alphas[1] = .5f;
+		return (GC) Proxy.newProxyInstance(GC.class.getClassLoader(), new Class<?>[] { GC.class }, (p, m, a) -> {
+			switch (m.getName()) {
+			case "begin":
+				return (GC.State) () -> {
+				};
+			case "getFillAlpha":
+				return alphas[0];
+			case "getStrokeAlpha":
+				return alphas[1];
+			case "setFillAlpha":
+				alphas[0] = (Float) a[0];
+				break;
+			case "setStrokeAlpha":
+				alphas[1] = (Float) a[0];
+				break;
+			case "resetState":
+				alphas[0] = alphas[1] = .5f;
+				break;
+			default:
+				break;
+			}
+			return nothing(m.getReturnType());
+		});
+	}
+
+	/**
+	 * The composite's alpha is under the one the GC had, stays through a change of the transform (2026-12-26: Batik sets
+	 * the transform right before it draws what it has rasterized, and a masked SVG element with an opacity came out
+	 * opaque), and an alpha of 1 is that of the GC.
+	 */
+	@Test
+	void alphaIsUnderThatOfTheGC() {
+		final float[] alphas = new float[2];
+		final BridgeGraphics2D root = new BridgeGraphics2D(alphaGC(alphas));
+		final var child = (Graphics2D) root.create();
+		child.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .5f));
+		assertEquals(List.of(.25f, .25f), List.of(alphas[0], alphas[1]));
+		child.setTransform(AffineTransform.getTranslateInstance(10, 10));
+		assertEquals(List.of(.25f, .25f), List.of(alphas[0], alphas[1]));
+		child.setPaintMode();
+		assertEquals(List.of(.5f, .5f), List.of(alphas[0], alphas[1]));
+		assertEquals(AlphaComposite.SrcOver, child.getComposite());
+		root.dispose();
 	}
 }

@@ -23,6 +23,7 @@ import net.zamasoft.pdfg2d.gc.font.FontMetrics;
 import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.gc.font.util.FontUtils;
+import net.zamasoft.pdfg2d.gc.text.GlyphAdvances;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.PDFGraphicsOutput;
 
@@ -47,6 +48,14 @@ public class PDFFontUtils {
 	}
 
 	/**
+	 * Java's own family for a core font: an unknown name is drawn in the sans-serif one, with the letters of Times and
+	 * Courier squeezed to the widths of another shape (2026-12-27, images and SVG with outlines).
+	 */
+	private static String logicalFont(final String fontName) {
+		return fontName.startsWith("Times") ? Font.SERIF : fontName.startsWith("Courier") ? Font.MONOSPACED : fontName;
+	}
+
+	/**
 	 * Returns a fallback AWT font.
 	 * 
 	 * @param source the font source
@@ -66,7 +75,7 @@ public class PDFFontUtils {
 				}
 			}
 			if (awtName == null) {
-				awtName = fontName;
+				awtName = logicalFont(fontName);
 			}
 		} else {
 			awtName = G2DUtils.toAwtFontName(fontName);
@@ -86,7 +95,7 @@ public class PDFFontUtils {
 	public static void drawCIDTo(PDFGraphicsOutput out, Text text, boolean verticalFont) throws IOException {
 		int[] gids = text.getGlyphIds();
 		int glyphCount = text.getGlyphCount();
-		final net.zamasoft.pdfg2d.gc.text.GlyphAdvances xadvances = text.xAdvances();
+		final GlyphAdvances xadvances = text.xAdvances();
 		FontMetrics fm = text.getFontMetrics();
 		out.startArray();
 		int len = 0;
@@ -188,7 +197,7 @@ public class PDFFontUtils {
 		if (textMode != TextMode.FILL) {
 			return 0;
 		}
-		return net.zamasoft.pdfg2d.gc.font.util.FontUtils.syntheticBoldWidth(fontStyle, fontSource, fontStyle.getSize());
+		return FontUtils.syntheticBoldWidth(fontStyle, fontSource, fontStyle.getSize());
 	}
 
 	private static void drawAwtGlyphs(GC gc, FontSource fontSource, Font awtFont, Text text, double bold) {
@@ -200,7 +209,7 @@ public class PDFFontUtils {
 		final byte[] clens = text.getClusterLengths();
 		char[] chars = text.getChars();
 		double letterSpacing = text.getLetterSpacing();
-		final net.zamasoft.pdfg2d.gc.text.GlyphAdvances xadvances = text.xAdvances();
+		final GlyphAdvances xadvances = text.xAdvances();
 		FontMetrics fm = text.getFontMetrics();
 
 		if (direction == Direction.TB && fontSource.getDirection() == Direction.TB) {
@@ -259,7 +268,7 @@ public class PDFFontUtils {
 		final byte[] clens = text.getClusterLengths();
 		final char[] chars = text.getChars();
 		final double letterSpacing = text.getLetterSpacing();
-		final net.zamasoft.pdfg2d.gc.text.GlyphAdvances xadvances = text.xAdvances();
+		final GlyphAdvances xadvances = text.xAdvances();
 		final FontMetrics fm = text.getFontMetrics();
 		final double ascent = FontSource.DEFAULT_VERTICAL_ORIGIN * fontSize / FontSource.DEFAULT_UNITS_PER_EM;
 		// the column's left edge at x 0, the first glyph's top at y 0

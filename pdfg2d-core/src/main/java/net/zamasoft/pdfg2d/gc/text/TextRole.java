@@ -34,6 +34,15 @@ public enum TextRole {
 	/** Content of a page margin box, such as a running head or a page number. */
 	MARGIN(true),
 
+	/** What an earlier page has shown already: the head of a table that goes on, a fixed box (2026-12-27). */
+	REPEATED(false),
+
+	/**
+	 * The rest of a box that a page break cut through, drawn as an artifact: the structure of the document has all of it on
+	 * the page before. Output whose text is of a page has here what is seen here (2026-12-27).
+	 */
+	CONTINUED(false),
+
 	/** The body of a footnote in the page's footnote area. */
 	FOOTNOTE(true);
 

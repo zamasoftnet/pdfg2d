@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.g2d.util;
 
+import java.awt.Paint;
 import java.awt.PaintContext;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -18,7 +19,7 @@ import net.zamasoft.pdfg2d.gc.paint.SpotColor;
  * @author MIYABE Tatsuhiko
  * @since 1.2
  */
-public final class SpotPaint implements java.awt.Paint {
+public final class SpotPaint implements Paint {
 
 	private final SpotColor color;
 

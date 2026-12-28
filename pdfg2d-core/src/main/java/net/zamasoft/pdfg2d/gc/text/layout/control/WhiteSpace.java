@@ -52,6 +52,15 @@ public class WhiteSpace extends Control {
 	}
 
 	/**
+	 * Returns the word spacing that the advance includes (0 for a collapsed space).
+	 *
+	 * @return the word spacing
+	 */
+	public double getWordSpacing() {
+		return this.advance == 0 ? 0 : this.advance - this.flm.getSpaceAdvance();
+	}
+
+	/**
 	 * Collapses the white space (sets advance to 0).
 	 */
 	public void collapse() {

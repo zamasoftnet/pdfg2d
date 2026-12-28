@@ -16,4 +16,24 @@ package net.zamasoft.pdfg2d.pdf;
  * @since 1.3
  */
 public interface StructureRef {
+	/** Names a figure even when a transparency group paints several elements together (2026-12-27). */
+	default void setFigureAlt(String alt) {
+	}
+
+	/**
+	 * How many columns and rows a table cell covers (2026-12-27): without them every table with a joined cell broke the
+	 * PDF/UA rule that rows have the same number of columns. What goes past the last row of the group is cut off.
+	 */
+	default void setSpans(int columns, int rows) {
+	}
+
+	/** The nearest element of the role around what goes here, this one or one it is in; null for none (2026-12-27). */
+	default StructureRef enclosing(String role) {
+		return null;
+	}
+
+	/** The next place in the same element ({@link PDFPageOutput#structPlace}): content there is read after this one's. */
+	default StructureRef nextPlace() {
+		return this;
+	}
 }

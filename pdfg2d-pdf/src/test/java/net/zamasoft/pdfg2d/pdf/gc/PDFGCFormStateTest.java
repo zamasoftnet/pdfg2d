@@ -98,7 +98,7 @@ public class PDFGCFormStateTest {
 
 	@Test
 	public void unchangedStateNeedsOnlyPlacement() throws Exception {
-		assertEquals("q 40 0 0 20 0 180 cm /T0 Do Q", pageStream(render(PDFGCFormStateTest::drawGroup)));
+		assertEquals("q 1 0 0 1 0 180 cm /T0 Do Q", pageStream(render(PDFGCFormStateTest::drawGroup)));
 	}
 
 	@Test
@@ -133,7 +133,7 @@ public class PDFGCFormStateTest {
 			drawGroup(gc, text);
 		});
 		final String page = pageStream(pdf);
-		assertTrue(page.matches(".*1 Tr .*cm 1 w 2 J 0 j \\[ ?\\] 0 d 0 G /\\w+ gs 0 Tr /T0 Do Q"), page);
+		assertTrue(page.matches(".*1 Tr .*cm 1 w 0 J 0 j \\[ ?\\] 0 d 0 G /\\w+ gs 0 Tr /T0 Do Q"), page);
 		// The group's opacity and blend mode composite the whole group (the viewer resets them inside).
 		assertTrue(pdf.contains("/BM /Multiply /OP false /op false"), "Expected the caller's blend mode, no overprint");
 		assertTrue(!pdf.contains("/CA 1 /ca 1 /BM /Normal"), "Expected no reset of the group's transparency");

@@ -6,7 +6,9 @@ import java.awt.Composite;
 import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsDevice;
+import java.awt.PaintContext;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
@@ -14,6 +16,7 @@ import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.ColorModel;
 import java.io.IOException;
 import java.util.ArrayList;
 
@@ -70,7 +73,7 @@ public class G2DGC implements GC {
 
 		public final Paint fillPaint;
 
-		public final java.awt.Color strokeColor;
+		public final java.awt.Paint awtStrokePaint;
 
 		public final java.awt.Paint awtFillPaint;
 
@@ -96,7 +99,7 @@ public class G2DGC implements GC {
 			this.strokePaint = gc.strokePaint;
 			this.fillPaint = gc.fillPaint;
 			this.stroke = g.getStroke();
-			this.strokeColor = g.getColor();
+			this.awtStrokePaint = g.getPaint();
 			this.composite = g.getComposite();
 			this.awtFillPaint = gc.awtFillPaint;
 			this.fillAt = gc.fillAt;
@@ -119,7 +122,7 @@ public class G2DGC implements GC {
 			this.stroke = state.stroke;
 			this.strokePaint = state.strokePaint;
 			this.fillPaint = state.fillPaint;
-			this.strokeColor = state.strokeColor;
+			this.awtStrokePaint = state.awtStrokePaint;
 			this.awtFillPaint = state.awtFillPaint;
 			this.fillAt = state.fillAt;
 			this.strokeAt = state.strokeAt;
@@ -144,7 +147,7 @@ public class G2DGC implements GC {
 			g.setTransform(this.transform);
 			g.setClip(this.clip);
 			g.setStroke(this.stroke);
-			g.setColor(this.strokeColor);
+			g.setPaint(this.awtStrokePaint);
 			g.setComposite(this.composite);
 			gc.fillPaint = this.fillPaint;
 			gc.strokePaint = this.strokePaint;
@@ -181,6 +184,39 @@ public class G2DGC implements GC {
 	protected BlendMode blendMode = BlendMode.NORMAL;
 
 	protected TextMode textMode = TextMode.FILL;
+
+	/**
+	 * The paints of the text being drawn and the transform it began in: its glyphs are moved one by one, the paint is one
+	 * for all of them (2026-12-27; each letter of a heading began the gradient anew, and most of it was white).
+	 */
+	private Paint textFill, textStroke;
+
+	private AffineTransform textAt;
+
+	/** A paint that keeps to a transform of its own, whatever that of the shape is. */
+	private record StandingPaint(java.awt.Paint paint, AffineTransform at) implements java.awt.Paint {
+		@Override
+		public PaintContext createContext(final ColorModel cm, final Rectangle device,
+				final Rectangle2D user, final AffineTransform xform, final RenderingHints hints) {
+			return this.paint.createContext(cm, device, user, this.at, hints);
+		}
+
+		@Override
+		public int getTransparency() {
+			return this.paint.getTransparency();
+		}
+	}
+
+	private static java.awt.Paint standing(final java.awt.Paint paint, final AffineTransform at, final AffineTransform own) {
+		if (paint == null || paint instanceof java.awt.Color || paint instanceof StandingPaint) {
+			return paint;
+		}
+		final AffineTransform all = new AffineTransform(at);
+		if (own != null) {
+			all.concatenate(own);
+		}
+		return all.getDeterminant() == 0 ? new java.awt.Color(0, 0, 0, 0) : new StandingPaint(paint, all);
+	}
 
 	protected ArrayList<GraphicsState> stack = new ArrayList<GraphicsState>();
 
@@ -273,6 +309,11 @@ public class G2DGC implements GC {
 	}
 
 	public void setLinePattern(double[] pattern) {
+		this.setLinePattern(pattern, 0);
+	}
+
+	@Override
+	public void setLinePattern(double[] pattern, final double phase) {
 		BasicStroke stroke = (BasicStroke) this.g.getStroke();
 		float[] fpattern;
 		if (pattern != null && pattern.length > 0) {
@@ -284,7 +325,12 @@ public class G2DGC implements GC {
 			fpattern = null;
 		}
 		this.g.setStroke(new BasicStroke(stroke.getLineWidth(), stroke.getEndCap(), stroke.getLineJoin(),
-				stroke.getMiterLimit(), fpattern, stroke.getDashPhase()));
+				stroke.getMiterLimit(), fpattern, fpattern == null ? 0 : (float) phase));
+	}
+
+	@Override
+	public double getLinePhase() {
+		return ((BasicStroke) this.g.getStroke()).getDashPhase();
 	}
 
 	public double[] getLinePattern() {
@@ -311,6 +357,16 @@ public class G2DGC implements GC {
 		return G2DUtils.decodeLineJoin((short) ((BasicStroke) this.g.getStroke()).getLineJoin());
 	}
 
+	public void setMiterLimit(final double miterLimit) {
+		final BasicStroke stroke = (BasicStroke) this.g.getStroke();
+		this.g.setStroke(new BasicStroke(stroke.getLineWidth(), stroke.getEndCap(), stroke.getLineJoin(),
+				(float) miterLimit, stroke.getDashArray(), stroke.getDashPhase()));
+	}
+
+	public double getMiterLimit() {
+		return ((BasicStroke) this.g.getStroke()).getMiterLimit();
+	}
+
 	public void setLineCap(LineCap lineCap) {
 		BasicStroke stroke = (BasicStroke) this.g.getStroke();
 		this.g.setStroke(
@@ -322,13 +378,17 @@ public class G2DGC implements GC {
 		return G2DUtils.decodeLineCap((short) ((BasicStroke) this.g.getStroke()).getEndCap());
 	}
 
+	/** Like PDFGC, takes the alpha of the paint as the alpha to paint with, which a caller may set to another after it. */
 	protected void setPaint(Paint paint, boolean fill) throws GraphicsException {
-		final java.awt.Paint awtPaint;
-		final AffineTransform at;
+		java.awt.Paint awtPaint;
+		AffineTransform at;
+		float alpha = 1;
 
 		switch (paint) {
 			case Color color -> {
-				awtPaint = G2DUtils.toAwtColor(color);
+				// The alpha is the state's (2026-12-27): with it in the colour too a translucent box-shadow was half as dark
+				alpha = color.getAlpha();
+				awtPaint = new java.awt.Color(G2DUtils.toAwtColor(color).getRGB() | 0xFF000000);
 				at = null;
 			}
 			case Pattern pattern -> {
@@ -348,15 +408,21 @@ public class G2DGC implements GC {
 				at = null;
 			}
 		}
+		if (this.textAt != null && (paint == this.textFill || paint == this.textStroke)) {
+			awtPaint = standing(awtPaint, this.textAt, at);
+			at = null;
+		}
 
 		if (fill) {
 			this.fillPaint = paint;
 			this.awtFillPaint = awtPaint;
 			this.fillAt = at;
+			this.setFillAlpha(alpha);
 		} else {
 			this.g.setPaint(awtPaint);
 			this.strokePaint = paint;
 			this.strokeAt = at;
+			this.setStrokeAlpha(alpha);
 		}
 	}
 
@@ -656,11 +722,10 @@ public class G2DGC implements GC {
 			AffineTransform saveAt = g.getTransform();
 			this.g.transform(this.fillAt);
 			try {
-				shape = this.fillAt.createInverse().createTransformedShape(shape);
+				this.g.fill(this.fillAt.createInverse().createTransformedShape(shape));
 			} catch (NoninvertibleTransformException e) {
-				throw new RuntimeException(e);
+				// A pattern whose tile has no area paints nothing
 			}
-			this.g.fill(shape);
 			this.g.setTransform(saveAt);
 		} else {
 			this.g.fill(shape);
@@ -672,14 +737,16 @@ public class G2DGC implements GC {
 
 	public void draw(Shape shape) {
 		if (this.strokeAt != null) {
+			// The transform is the pattern's, not the pen's: a rule of a pattern scaled five times was five times as wide
+			// and covered the text beside it (2026-12-27)
+			shape = this.g.getStroke().createStrokedShape(shape);
 			AffineTransform saveAt = g.getTransform();
 			this.g.transform(this.strokeAt);
 			try {
-				shape = this.strokeAt.createInverse().createTransformedShape(shape);
+				this.g.fill(this.strokeAt.createInverse().createTransformedShape(shape));
 			} catch (NoninvertibleTransformException e) {
-				throw new RuntimeException(e);
+				// A pattern whose tile has no area paints nothing
 			}
-			this.g.draw(shape);
 			this.g.setTransform(saveAt);
 		} else {
 			this.g.draw(shape);
@@ -692,8 +759,16 @@ public class G2DGC implements GC {
 	}
 
 	public void drawText(Text text, double x, double y) throws GraphicsException {
-
+		final Paint outerFill = this.textFill, outerStroke = this.textStroke;
+		final AffineTransform outerAt = this.textAt;
 		try (final var gcState = this.begin()) {
+			this.textFill = this.fillPaint;
+			this.textStroke = this.strokePaint;
+			this.textAt = this.getTransform();
+			this.awtFillPaint = standing(this.awtFillPaint, this.textAt, this.fillAt);
+			this.fillAt = null;
+			this.g.setPaint(standing(this.g.getPaint(), this.textAt, this.strokeAt));
+			this.strokeAt = null;
 			this.transform(AffineTransform.getTranslateInstance(x, y));
 			Font font = ((FontMetricsImpl) text.getFontMetrics()).getFont();
 			try {
@@ -701,6 +776,10 @@ public class G2DGC implements GC {
 			} catch (IOException e) {
 				throw new GraphicsException(e);
 			}
+		} finally {
+			this.textFill = outerFill;
+			this.textStroke = outerStroke;
+			this.textAt = outerAt;
 		}
 	}
 
@@ -720,6 +799,21 @@ public class G2DGC implements GC {
 				im = new TransformedImage(im, this.at);
 			}
 			return im;
+		}
+	}
+
+	/**
+	 * The picture an effect is applied to is not clipped before it (2026-12-27): the shadow of what stands outside a box
+	 * with {@code overflow: hidden} falls into it.
+	 */
+	@Override
+	public GroupImageGC createFilterGroup(final double width, final double height) throws GraphicsException {
+		final Shape clip = this.g.getClip();
+		this.g.setClip(null);
+		try (final var state = this.begin()) {
+			return this.createGroupImage(width, height);
+		} finally {
+			this.g.setClip(clip);
 		}
 	}
 

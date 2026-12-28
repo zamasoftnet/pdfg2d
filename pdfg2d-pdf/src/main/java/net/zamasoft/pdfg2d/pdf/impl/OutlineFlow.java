@@ -1,6 +1,7 @@
 package net.zamasoft.pdfg2d.pdf.impl;
 
 import java.io.IOException;
+import java.util.function.Consumer;
 
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFOutput.Destination;
@@ -83,6 +84,11 @@ class OutlineFlow {
 	 */
 	public void endBookmark() {
 		this.currentOutline = this.currentOutline.parent;
+	}
+
+	Consumer<String> bookmarkTitleUpdater() {
+		final OutlineEntry entry = this.currentOutline;
+		return title -> entry.title = title;
 	}
 
 	/**
@@ -255,7 +261,7 @@ class OutlineFlow {
 	 */
 	private static class OutlineEntry {
 		/** Display label shown in the viewer's bookmark panel; may be {@code null}. */
-		public final String title;
+		public String title;
 		/** Link destination (page reference plus coordinates). */
 		public final Destination dest;
 		/** Indirect object reference assigned during serialization. */

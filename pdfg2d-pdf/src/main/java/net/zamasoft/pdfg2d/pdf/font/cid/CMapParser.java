@@ -1,6 +1,7 @@
 package net.zamasoft.pdfg2d.pdf.font.cid;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedReader;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,7 +37,7 @@ public class CMapParser {
 		this.cmap = cmap;
 		// Use BufferedReader to avoid a StreamDecoder round trip for every character read (2026-08-01;
 		// JFR measurements showed tokenizer character reads among the largest startup-time costs).
-		this.in = new java.io.BufferedReader(new InputStreamReader(new BufferedInputStream(in), "ISO-8859-1"));
+		this.in = new BufferedReader(new InputStreamReader(new BufferedInputStream(in), "ISO-8859-1"));
 		try {
 			try {
 				for (;;) {

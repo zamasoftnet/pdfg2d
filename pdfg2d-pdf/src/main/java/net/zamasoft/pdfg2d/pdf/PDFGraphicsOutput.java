@@ -3,12 +3,16 @@ package net.zamasoft.pdfg2d.pdf;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Objects;
 
 import net.zamasoft.pdfg2d.gc.paint.CMYKColor;
 import net.zamasoft.pdfg2d.gc.paint.Color;
 import net.zamasoft.pdfg2d.gc.paint.Color.Type;
+import net.zamasoft.pdfg2d.gc.paint.DeviceNColor;
 import net.zamasoft.pdfg2d.gc.paint.RGBColor;
+import net.zamasoft.pdfg2d.gc.paint.SpotColor;
 import net.zamasoft.pdfg2d.pdf.impl.PDFWriterImpl;
+import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 import net.zamasoft.pdfg2d.util.ColorUtils;
 
 /**
@@ -31,6 +35,34 @@ import net.zamasoft.pdfg2d.util.ColorUtils;
 public abstract class PDFGraphicsOutput extends PDFOutput {
 	protected final double width, height;
 
+	private int coordinatePrecision;
+
+	public int getCoordinatePrecision() {
+		return this.coordinatePrecision;
+	}
+
+	public void setCoordinatePrecision(final int digits) {
+		this.coordinatePrecision = digits;
+	}
+
+	/** Whether two coordinates are written as the same number. */
+	public boolean same(final double a, final double b) {
+		if (a == b) {
+			return true;
+		}
+		final double unit = Math.pow(10, Math.max(this.getPrecision(), this.coordinatePrecision));
+		return Math.round(a * unit) == Math.round(b * unit);
+	}
+
+	// At high zoom, subtracting tiny y values from the page height loses them in float readers (2026-12-27).
+	public double getOriginY() {
+		return this.originY(this.coordinatePrecision);
+	}
+
+	private double originY(final int digits) {
+		return digits > this.getPrecision() ? 0 : this.height;
+	}
+
 	protected final PDFWriter pdfWriter;
 
 	/**
@@ -50,6 +82,30 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 		this.width = width;
 		this.height = height;
 		this.pdfWriter = pdfWriter;
+	}
+
+	/** Graphics states saved in this stream and not restored yet. */
+	private int savedStates;
+
+	/** Writes q; returns how deep the states are nested. */
+	public int saveState() throws IOException {
+		this.writeOperator("q");
+		return ++this.savedStates;
+	}
+
+	/** Writes Q. */
+	public void restoreState() throws IOException {
+		--this.savedStates;
+		this.writeOperator("Q");
+	}
+
+	/** The states of the outermost {@code GC} state are restored here: a stream has to balance q and Q (2026-12-27). */
+	@Override
+	public void close() throws IOException {
+		while (this.savedStates > 0) {
+			this.restoreState();
+		}
+		super.close();
 	}
 
 	/**
@@ -113,6 +169,23 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 		return -1;
 	}
 
+	/** Whether what is drawn here has a place in the structure of the document. */
+	public boolean isTagged() {
+		return false;
+	}
+
+	/**
+	 * Opens an element for a part of a line where the structure is now, until {@link #endStructPart()}.
+	 *
+	 * @param role the structure type, such as {@code "Ruby"}
+	 */
+	public void beginStructPart(final String role) {
+	}
+
+	/** Ends what {@link #beginStructPart} began. */
+	public void endStructPart() {
+	}
+
 	/**
 	 * Opens an artifact marked-content sequence (decorative content that is
 	 * not part of the logical structure). Returns {@code false} when the
@@ -150,10 +223,10 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 	 * @since 1.3
 	 */
 	public void beginActualText(final String actualText) throws IOException {
-		if (this.pdfWriter.getParams().version().v < net.zamasoft.pdfg2d.pdf.params.PDFParams.Version.V_1_5.v) {
+		if (this.pdfWriter.getParams().version().v < PDFParams.Version.V_1_5.v) {
 			return;
 		}
-		final String replacement = java.util.Objects.requireNonNull(actualText, "actualText");
+		final String replacement = Objects.requireNonNull(actualText, "actualText");
 		this.writeName("Span");
 		this.startHash();
 		this.writeName("ActualText");
@@ -170,7 +243,7 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 	 * @since 1.3
 	 */
 	public void endActualText() throws IOException {
-		if (this.pdfWriter.getParams().version().v < net.zamasoft.pdfg2d.pdf.params.PDFParams.Version.V_1_5.v) {
+		if (this.pdfWriter.getParams().version().v < PDFParams.Version.V_1_5.v) {
 			return;
 		}
 		this.writeOperator("EMC");
@@ -184,8 +257,8 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 	 * @throws IOException If an I/O error occurs
 	 */
 	public void writePosition(final double x, final double y) throws IOException {
-		this.writeReal(x);
-		this.writeReal(this.height - y);
+		this.writeRealExact(x, this.coordinatePrecision);
+		this.writeRealExact(this.getOriginY() - y, this.coordinatePrecision);
 	}
 
 	/**
@@ -216,8 +289,8 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 	 */
 	public void writeRect(final double x, final double y, final double width, final double height) throws IOException {
 		this.writePosition(x, y + height);
-		this.writeReal(width);
-		this.writeReal(height);
+		this.writeRealExact(width, this.coordinatePrecision);
+		this.writeRealExact(height, this.coordinatePrecision);
 	}
 
 	/**
@@ -227,23 +300,36 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 	 * @throws IOException If an I/O error occurs
 	 */
 	public void writeTransform(final AffineTransform at) throws IOException {
-		// Convert top-left origin to bottom-left origin
-		final var tpdf = new AffineTransform(1, 0, 0, -1, 0, this.height);
-		final var iat = new AffineTransform(at);
-		iat.preConcatenate(tpdf);
-		iat.concatenate(tpdf);
+		this.writeTransform(at, this.coordinatePrecision);
+	}
 
-		// Do not clamp matrix coefficients (applying the coordinate limit of ±32767 to matrices
-		// corrupts translation in intermediate cm operations with large scales, breaking the entire geometry;
-		// see writeRealExact's Javadoc). Write scale/shear components at high precision independent of coordinate precision:
-		// rounding errors multiply coordinate values (page dimensions)
-		// (see writeRealCoefficient's Javadoc, 2026-08-27).
-		this.writeRealCoefficient(iat.getScaleX());
-		this.writeRealCoefficient(iat.getShearY());
-		this.writeRealCoefficient(iat.getShearX());
-		this.writeRealCoefficient(iat.getScaleY());
-		this.writeRealExact(iat.getTranslateX());
-		this.writeRealExact(iat.getTranslateY());
+	public void writeTransform(final AffineTransform at, final int digits) throws IOException {
+		final var pdf = new AffineTransform(1, 0, 0, -1, 0, this.getOriginY());
+		pdf.concatenate(at);
+		pdf.concatenate(new AffineTransform(1, 0, 0, -1, 0, this.originY(digits)));
+		this.writeMatrix(pdf.getScaleX(), pdf.getShearY(), pdf.getShearX(), pdf.getScaleY(),
+				pdf.getTranslateX(), pdf.getTranslateY());
+		this.coordinatePrecision = digits;
+	}
+
+	// Image matrices can exceed the page coordinate limit even for tiny visible sprites (2026-12-27).
+	public void writeMatrix(final double a, final double b, final double c, final double d,
+			final double e, final double f) throws IOException {
+		writeMatrix(this, a, b, c, d, e, f, this.coordinatePrecision);
+	}
+
+	public static void writeMatrix(final PDFOutput out, final double[] matrix) throws IOException {
+		writeMatrix(out, matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5], out.getPrecision());
+	}
+
+	private static void writeMatrix(final PDFOutput out, final double a, final double b, final double c,
+			final double d, final double e, final double f, final int digits) throws IOException {
+		out.writeRealCoefficient(a);
+		out.writeRealCoefficient(b);
+		out.writeRealCoefficient(c);
+		out.writeRealCoefficient(d);
+		out.writeRealExact(e, digits);
+		out.writeRealExact(f, digits);
 	}
 
 	/**
@@ -293,7 +379,7 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 				this.writeOperator("k");
 			}
 			case SPOT -> {
-				final var spot = (net.zamasoft.pdfg2d.gc.paint.SpotColor) processedColor;
+				final var spot = (SpotColor) processedColor;
 				final var csName = this.pdfWriter.useSeparation(spot.name(), spot.alternate());
 				this.useResource("ColorSpace", csName);
 				this.writeName(csName);
@@ -302,7 +388,7 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 				this.writeOperator("scn");
 			}
 			case DEVICEN -> {
-				final var devn = (net.zamasoft.pdfg2d.gc.paint.DeviceNColor) processedColor;
+				final var devn = (DeviceNColor) processedColor;
 				final var csName = this.pdfWriter.useDeviceN(devn.colorants());
 				this.useResource("ColorSpace", csName);
 				this.writeName(csName);
@@ -325,7 +411,7 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 	public void writeStrokeColor(final Color color) throws IOException {
 		final var params = this.pdfWriter.getParams();
 		if (color.getColorType() == Type.SPOT) {
-			final var spot = (net.zamasoft.pdfg2d.gc.paint.SpotColor) color;
+			final var spot = (SpotColor) color;
 			final var csName = this.pdfWriter.useSeparation(spot.name(), spot.alternate());
 			this.useResource("ColorSpace", csName);
 			this.writeName(csName);
@@ -335,7 +421,7 @@ public abstract class PDFGraphicsOutput extends PDFOutput {
 			return;
 		}
 		if (color.getColorType() == Type.DEVICEN) {
-			final var devn = (net.zamasoft.pdfg2d.gc.paint.DeviceNColor) color;
+			final var devn = (DeviceNColor) color;
 			final var csName = this.pdfWriter.useDeviceN(devn.colorants());
 			this.useResource("ColorSpace", csName);
 			this.writeName(csName);

@@ -36,4 +36,9 @@ public abstract class WrappedImage implements Image {
 	public Intrinsic getIntrinsic() {
 		return this.image.getIntrinsic();
 	}
+
+	@Override
+	public boolean keepsLengths() {
+		return this.image.keepsLengths();
+	}
 }

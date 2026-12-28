@@ -1,6 +1,5 @@
 package net.zamasoft.pdfg2d.pdf.impl;
 
-import net.zamasoft.pdfg2d.util.ImageInputStreamProxy;
 import java.awt.Transparency;
 import java.awt.color.ColorSpace;
 import java.awt.image.ComponentColorModel;
@@ -12,15 +11,20 @@ import java.awt.image.ColorModel;
 import java.awt.image.DirectColorModel;
 import java.awt.image.IndexColorModel;
 import java.awt.image.Raster;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.DeflaterOutputStream;
@@ -35,20 +39,15 @@ import javax.imageio.stream.FileCacheImageInputStream;
 import javax.imageio.stream.FileCacheImageOutputStream;
 import javax.imageio.stream.FileImageInputStream;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
-import com.drew.imaging.ImageMetadataReader;
-import com.drew.imaging.ImageProcessingException;
-import com.drew.metadata.Directory;
-import com.drew.metadata.Metadata;
-import com.drew.metadata.MetadataException;
-import com.drew.metadata.exif.ExifIFD0Directory;
 import com.twelvemonkeys.imageio.plugins.jpeg.JPEGImageReader;
 
 import net.zamasoft.pdfg2d.g2d.util.G2DUtils;
 import net.zamasoft.pdfg2d.g2d.util.PNGChunks;
+import net.zamasoft.pdfg2d.g2d.util.WebPInputStream;
 import net.zamasoft.pdfg2d.g2d.util.ImageTooLargeException;
 import net.zamasoft.pdfg2d.gc.image.Image;
-import net.zamasoft.pdfg2d.gc.image.util.TransformedImage;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.gc.PDFImage;
@@ -62,8 +61,9 @@ import net.zamasoft.pdfg2d.util.ColorUtils;
 /**
  * Handles the loading, scaling, and serialization of image resources into PDF
  * XObjects.
- * Supports various formats (JPEG, PNG, etc.), color mode conversions, and EXIF
- * orientation.
+ * Supports various formats (JPEG, PNG, etc.) and color mode conversions. A picture is written as it is stored: turning it
+ * by its EXIF orientation is the caller's (2026-12-28; only a JPEG with a broken profile was turned here, for the second
+ * time).
  * 
  * @author MIYABE Tatsuhiko
  * @since 1.0
@@ -86,6 +86,16 @@ class ImageFlow {
 	/** Mapping from image URI (String) to image (PDFImage). */
 	private final Map<URI, Image> images = new HashMap<>();
 
+	/**
+	 * Mapping from the digest of an image file to its image: the same picture is written once, under another address or
+	 * in the next of several joined documents, where an address can also mean another picture (2026-12-27).
+	 */
+	private final Map<ByteBuffer, Image> imageContents = new HashMap<>();
+
+	void clearImageURIs() {
+		this.images.clear();
+	}
+
 	/** Mapping from BufferedImage instance to image (PDFImage). */
 	private final Map<BufferedImage, Image> bufferedImages = new IdentityHashMap<>();
 
@@ -95,7 +105,7 @@ class ImageFlow {
 	 * written at once and never come back, and holding them kept every shadow's pixels until the end of the
 	 * document (65MB on Docusaurus, 2026-10-09).
 	 */
-	private final Map<BufferedImage, Image> generatedImages = new java.util.WeakHashMap<>();
+	private final Map<BufferedImage, Image> generatedImages = new WeakHashMap<>();
 
 	private int imageNumber = 0;
 
@@ -268,8 +278,8 @@ class ImageFlow {
 			}
 		}
 		// The JDK writer writes a raster as is (no color conversion); its own APP14 is replaced below
-		final var encoded = new java.io.ByteArrayOutputStream();
-		try (final var ios = new javax.imageio.stream.MemoryCacheImageOutputStream(encoded)) {
+		final var encoded = new ByteArrayOutputStream();
+		try (final var ios = new MemoryCacheImageOutputStream(encoded)) {
 			rasterWriter.setOutput(ios);
 			rasterWriter.write(null, new IIOImage(raster, null, null), param);
 		} finally {
@@ -285,7 +295,7 @@ class ImageFlow {
 	 * transform 0) inserted after SOI.
 	 */
 	static byte[] withAdobeApp14(final byte[] jpeg) {
-		final var out = new java.io.ByteArrayOutputStream(jpeg.length + 16);
+		final var out = new ByteArrayOutputStream(jpeg.length + 16);
 		out.write(jpeg, 0, 2);
 		out.write(new byte[] { (byte) 0xFF, (byte) 0xEE, 0x00, 0x0E, 'A', 'd', 'o', 'b', 'e', 0x00, 0x64, 0x00, 0x00,
 				0x00, 0x00, 0x00 }, 0, 16);
@@ -432,6 +442,20 @@ class ImageFlow {
 		}
 	}
 
+	private static ByteBuffer digest(final ImageInputStream in) throws IOException {
+		try {
+			final var sha = MessageDigest.getInstance("SHA-256");
+			final var buffer = new byte[64 * 1024];
+			for (int len; (len = in.read(buffer)) != -1;) {
+				sha.update(buffer, 0, len);
+			}
+			in.seek(0);
+			return ByteBuffer.wrap(sha.digest());
+		} catch (final NoSuchAlgorithmException e) {
+			throw new AssertionError(e);
+		}
+	}
+
 	/**
 	 * Loads an image from the given {@link Source} and registers it as a PDF image
 	 * XObject, caching the result by URI so that the same image file is encoded
@@ -461,7 +485,12 @@ class ImageFlow {
 		};
 
 		try {
-			pdfImage = this.addImage(in, null, false);
+			final var digest = digest(in);
+			pdfImage = this.imageContents.get(digest);
+			if (pdfImage == null) {
+				pdfImage = this.addImage(in, null, false);
+				this.imageContents.put(digest, pdfImage);
+			}
 			this.images.put(uri, pdfImage);
 			return pdfImage;
 		} finally {
@@ -507,8 +536,7 @@ class ImageFlow {
 	 * {@code originalImage} must be non-{@code null}.
 	 * <p>
 	 * The method selects the best compression strategy based on
-	 * {@link PDFParams}, reads EXIF orientation metadata when available,
-	 * optionally scales the image to the configured maximum dimensions,
+	 * {@link PDFParams}, optionally scales the image to the configured maximum dimensions,
 	 * converts color space when needed, and writes the resulting PDF Image
 	 * XObject (plus a soft-mask object for transparent images) to the
 	 * {@link #objectsFlow}.
@@ -519,15 +547,13 @@ class ImageFlow {
 	 * @param originalImage a pre-decoded {@link BufferedImage}, or {@code null}
 	 *                      when the raw stream should be decoded here
 	 * @param generated     whether to force lossless, unscaled generated-image encoding
-	 * @return the {@link Image} descriptor, possibly wrapped in a
-	 *         {@link TransformedImage} to account for EXIF orientation
+	 * @return the {@link Image} descriptor
 	 * @throws IOException if an I/O error occurs during reading or writing
 	 */
 	private Image addImage(final ImageInputStream source, final BufferedImage originalImage,
 			final boolean generated) throws IOException {
-		final ImageInputStream imageIn = source == null ? null : PNGChunks.readable(source);
+		final ImageInputStream imageIn = source == null ? null : PNGChunks.readable(WebPInputStream.of(source));
 		var image = originalImage;
-		int orientation = 1;
 		ImageReader ir = null;
 
 		final long pixelLimit = generated ? -1L : this.params.imagePixelLimit();
@@ -673,6 +699,13 @@ class ImageFlow {
 			final int maxWidth = generated ? 0 : this.params.maxImageWidth();
 			final int maxHeight = generated ? 0 : this.params.maxImageHeight();
 
+			// Size and resize a GIF or an animated WebP by the decoded screen, not the frame descriptor (2026-12-27).
+			if (ir != null && G2DUtils.hasCanvas(ir)) {
+				imageIn.seek(0);
+				final ImageReader owned = ir;
+				ir = null;
+				image = G2DUtils.loadImage(owned, imageIn, pixelLimit);
+			}
 			if (image == null) {
 				try {
 					width = ir.getWidth(0);
@@ -704,15 +737,6 @@ class ImageFlow {
 						imageIn.skipBytes(length - 2);
 					}
 					imageIn.seek(0);
-					try {
-						final Metadata metadata = ImageMetadataReader.readMetadata(new ImageInputStreamProxy(imageIn));
-						final Directory directory = metadata.getFirstDirectoryOfType(ExifIFD0Directory.class);
-						if (directory != null && directory.containsTag(ExifIFD0Directory.TAG_ORIENTATION)) {
-							orientation = directory.getInt(ExifIFD0Directory.TAG_ORIENTATION);
-						}
-					} catch (final ImageProcessingException | MetadataException ex) {
-						// ignore
-					}
 				}
 			} else {
 				width = image.getWidth();
@@ -1354,35 +1378,6 @@ class ImageFlow {
 			}
 		}
 		++this.imageNumber;
-		final var at = switch (orientation) {
-			case 2 -> new AffineTransform(-1, 0, 0, 1, width, 0);
-			case 3 -> AffineTransform.getRotateInstance(Math.PI, width / 2.0, height / 2.0);
-			case 4 -> new AffineTransform(1, 0, 0, -1, 0, height);
-			case 5 -> {
-				final var res = AffineTransform.getRotateInstance(Math.PI / 2.0);
-				res.scale(-1, 1);
-				res.translate(0, -height);
-				yield res;
-			}
-			case 6 -> {
-				final var res = AffineTransform.getRotateInstance(Math.PI / 2.0);
-				res.translate(0, -height);
-				yield res;
-			}
-			case 7 -> {
-				final var res = AffineTransform.getRotateInstance(-Math.PI / 2.0);
-				res.scale(-1, 1);
-				res.translate(-width, 0);
-				yield res;
-			}
-			case 8 -> {
-				final var res = AffineTransform.getRotateInstance(-Math.PI / 2.0);
-				res.translate(-width, 0);
-				yield res;
-			}
-			default -> null;
-		};
-
-		return (at == null) ? pdfImage : new TransformedImage(pdfImage, at);
+		return pdfImage;
 	}
 }

@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceLoader;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -26,6 +27,8 @@ import net.zamasoft.zstream.resolver.SourceValidity.Validity;
 import net.zamasoft.zstream.resolver.protocol.url.URLSource;
 import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.font.FontSourceManager;
+import net.zamasoft.pdfg2d.font.FontSourceProvider;
+import net.zamasoft.pdfg2d.gc.font.FontFamily;
 import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.pdf.font.util.MultimapUtils;
 
@@ -161,8 +164,8 @@ public class ConfigurablePDFFontSourceManager extends PDFFontSourceManager {
 			// Additional fonts from modules on the classpath (emoji fonts, etc.).
 			// Replaced the old Class.forName + field reflection with a typed ServiceLoader SPI
 			// (2026-08-01). Having no provider is normal (configuration without the module).
-			for (final net.zamasoft.pdfg2d.font.FontSourceProvider provider : java.util.ServiceLoader
-					.load(net.zamasoft.pdfg2d.font.FontSourceProvider.class)) {
+			for (final FontSourceProvider provider : ServiceLoader
+					.load(FontSourceProvider.class)) {
 				try {
 					for (final FontSource source : provider.fontSources()) {
 						FontLoader.add(source, handler.catalog.nameToFonts);
@@ -196,7 +199,7 @@ public class ConfigurablePDFFontSourceManager extends PDFFontSourceManager {
 	}
 
 	@Override
-	public synchronized void lookupFamily(final FontStyle fontStyle, final net.zamasoft.pdfg2d.gc.font.FontFamily family,
+	public synchronized void lookupFamily(final FontStyle fontStyle, final FontFamily family,
 			final List<FontSource> fontList) {
 		this.poll();
 		super.lookupFamily(fontStyle, family, fontList);

@@ -35,9 +35,10 @@ public class CIDKeyedFontSource extends AbstractFontSource implements CIDFontSou
 
 	protected BBox bbox;
 
-	protected short ascent, descent, capHeight, xHeight, stemH, stemV, spaceAdvance;
+	protected short ascent, descent, capHeight, xHeight, stemH, stemV;
 
-	protected WArray warray;
+	/** Shared by the conversions of a process and made by the first that asks. */
+	protected volatile WArray warray;
 
 	protected Panose panose;
 
@@ -158,7 +159,8 @@ public class CIDKeyedFontSource extends AbstractFontSource implements CIDFontSou
 	 * @return the space advance width
 	 */
 	public short getSpaceAdvance() {
-		return this.spaceAdvance;
+		// (Asked before any text was measured, it was 0)
+		return this.getWArray().getWidth(this.hcmap.getCIDTable().toCID(' '));
 	}
 
 	@Override
@@ -230,7 +232,7 @@ public class CIDKeyedFontSource extends AbstractFontSource implements CIDFontSou
 	}
 
 	/**
-	 * Sets the glyph-width array and derives the space advance from it.
+	 * Sets the glyph-width array.
 	 *
 	 * @param warray the new width array (must not be {@code null})
 	 */
@@ -239,7 +241,6 @@ public class CIDKeyedFontSource extends AbstractFontSource implements CIDFontSou
 			throw new NullPointerException();
 		}
 		this.warray = warray;
-		this.spaceAdvance = warray.getWidth(this.hcmap.getCIDTable().toCID(' '));
 	}
 
 	/**

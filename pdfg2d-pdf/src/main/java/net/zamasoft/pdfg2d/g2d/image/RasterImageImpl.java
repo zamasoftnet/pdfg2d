@@ -1,12 +1,11 @@
 package net.zamasoft.pdfg2d.g2d.image;
 
-import java.awt.Graphics2D;
-import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.ImageObserver;
 import java.io.IOException;
 
 import net.zamasoft.pdfg2d.g2d.gc.G2DGC;
+import net.zamasoft.pdfg2d.g2d.util.G2DUtils;
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.image.Image;
@@ -19,6 +18,9 @@ import net.zamasoft.pdfg2d.pdf.gc.PDFGC;
 
 public class RasterImageImpl implements RasterImage, ImageObserver {
 	private BufferedImage image;
+
+	/** The picture to draw with Java2D, made once. */
+	private BufferedImage shown;
 
 	private final String altString;
 
@@ -81,14 +83,10 @@ public class RasterImageImpl implements RasterImage, ImageObserver {
 				throw new GraphicsException(e);
 			}
 		} else {
-			java.awt.Image image = this.image;
-			Graphics2D g2d = ((G2DGC) gc).getGraphics2D();
-			AffineTransform at = g2d.getTransform();
-			g2d.drawImage(image, null, null);
-			if (image != this.image) {
-				g2d.setTransform(at);
-				image.flush();
+			if (this.shown == null) {
+				this.shown = G2DUtils.displayable(this.image);
 			}
+			((G2DGC) gc).getGraphics2D().drawImage(this.shown, null, null);
 		}
 	}
 

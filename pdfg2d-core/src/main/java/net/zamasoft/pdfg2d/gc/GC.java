@@ -131,14 +131,18 @@ public interface GC {
 	 * <p>
 	 * The default implementation does nothing and returns {@link #NO_OP_STATE}:
 	 * back-ends without a logical structure (untagged PDF, patterns, group
-	 * images, Graphics2D bridges, recorders) emit exactly the same output as
-	 * before. Only tagged PDF page content streams behave differently.
+	 * images, Graphics2D bridges) emit exactly the same output as before.
 	 * </p>
 	 *
 	 * @return a handle that closes the artifact scope; never {@code null}
 	 * @throws GraphicsException if a graphics error occurs
 	 */
 	public default State beginArtifactScope() throws GraphicsException {
+		return NO_OP_STATE;
+	}
+
+	/** Names one placement, including all the paths of a vector image. An empty name is decorative (2026-12-27). */
+	public default State beginFigureScope(String alt) throws GraphicsException {
 		return NO_OP_STATE;
 	}
 
@@ -189,6 +193,16 @@ public interface GC {
 	 */
 	public default State beginTextRole(final net.zamasoft.pdfg2d.gc.text.TextRole role) throws GraphicsException {
 		return NO_OP_STATE;
+	}
+
+	/**
+	 * Tells where what is drawn from now on is read (2026-12-27): layers are painted in another order than they are read.
+	 * Back-ends that list the text of a page put less before more, and what has the same in the order drawn. It is no part
+	 * of the graphics state. The default implementation does nothing.
+	 *
+	 * @param order the place on the page; 0 begins a page, which is read after all that is drawn already
+	 */
+	public default void setReadingOrder(final long order) {
 	}
 
 	/**
@@ -308,7 +322,9 @@ public interface GC {
 		/** Drop shadow from the silhouette of rendered content (filter:drop-shadow()). */
 		DROP_SHADOW,
 		/** Blends the entire element as one layer (mix-blend-mode/isolation). */
-		BLEND_GROUP
+		BLEND_GROUP,
+		/** Periodic axial shadings on targets without periodic radial gradients. */
+		REPEATING_LINEAR_GRADIENT
 	}
 
 	/**
@@ -367,7 +383,7 @@ public interface GC {
 	public double getLineWidth();
 
 	/**
-	 * Sets the line pattern.
+	 * Sets the line pattern with zero dash phase.
 	 * 
 	 * @param pattern the line pattern
 	 * @throws GraphicsException if a graphics error occurs
@@ -380,6 +396,16 @@ public interface GC {
 	 * @return the line pattern
 	 */
 	public double[] getLinePattern();
+
+	/** Sets the dash array and the distance into it at the start of each subpath (2026-12-27). */
+	public default void setLinePattern(final double[] pattern, final double phase) throws GraphicsException {
+		this.setLinePattern(pattern);
+	}
+
+	/** Returns the dash phase in user units. */
+	public default double getLinePhase() {
+		return 0;
+	}
 
 	/**
 	 * Sets the line join style.
@@ -395,6 +421,22 @@ public interface GC {
 	 * @return the line join style
 	 */
 	public LineJoin getLineJoin();
+
+	/**
+	 * Sets how long the point of a mitered corner can be, as a multiple of the line width: a sharper corner is beveled
+	 * (2026-12-27). At first 10, as in PDF and Java; the initial value of SVG is 4.
+	 * 
+	 * @param limit the miter limit, 1 or more
+	 * @throws GraphicsException if a graphics error occurs
+	 */
+	public void setMiterLimit(double limit) throws GraphicsException;
+
+	/**
+	 * Returns the miter limit.
+	 * 
+	 * @return the miter limit
+	 */
+	public double getMiterLimit();
 
 	/**
 	 * Sets the line cap style.

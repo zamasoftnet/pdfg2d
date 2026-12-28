@@ -1,5 +1,6 @@
 package net.zamasoft.pdfg2d.pdf.impl;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,7 +42,7 @@ class FontFlow {
 	private record FontResource(String name, ObjectRef ref, PDFFont font) {
 	}
 
-	private record EmbeddedFontKey(java.io.File file, int index, PDFFontSource.Type type) {
+	private record EmbeddedFontKey(File file, int index, PDFFontSource.Type type) {
 	}
 
 	/**

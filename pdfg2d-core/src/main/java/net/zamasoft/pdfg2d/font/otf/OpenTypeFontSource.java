@@ -11,6 +11,8 @@ import java.util.logging.Logger;
 import net.zamasoft.pdfg2d.font.FontFile;
 import net.zamasoft.pdfg2d.font.OpenTypeFont;
 import net.zamasoft.pdfg2d.font.table.CmapTable;
+import net.zamasoft.pdfg2d.font.table.ColrTable;
+import net.zamasoft.pdfg2d.font.table.CpalTable;
 import net.zamasoft.pdfg2d.font.table.GenericCmapFormat;
 import net.zamasoft.pdfg2d.font.table.HeadTable;
 import net.zamasoft.pdfg2d.font.table.HheaTable;
@@ -843,12 +845,23 @@ public class OpenTypeFontSource extends AbstractFontSource {
 		}
 		try {
 			final var glyph = this.getOpenTypeFont().getGlyph(gid);
-			return (glyph == null || glyph.isBlank()) && !this.isLigatureGlyph(gid);
+			return (glyph == null || glyph.isBlank()) && !this.hasColorLayers(gid) && !this.isLigatureGlyph(gid);
 		} catch (final RuntimeException e) {
 			// Do not exclude a font because its glyph cannot be read (select it as before).
 			LOG.log(Level.FINE, "Failed to read a glyph: " + this.file, e);
 			return false;
 		}
+	}
+
+	// A COLR base can be empty. Only the palette layers supply its ink (2026-12-27).
+	final boolean hasColorLayers(final int gid) {
+		final var font = this.getOpenTypeFont();
+		final var colr = (ColrTable) font.getTable(Table.COLR);
+		if (colr == null || !(font.getTable(Table.CPAL) instanceof CpalTable)) {
+			return false;
+		}
+		final var layers = colr.getLayers(gid);
+		return layers != null && layers.length != 0;
 	}
 
 	/** Whether a glyph begins or is part of a ligature that is on by default ({@code rlig}, {@code liga}, {@code clig}). */

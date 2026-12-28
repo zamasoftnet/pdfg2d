@@ -230,6 +230,7 @@ public final class FontUtils {
 			Paint xstrokePaint = null;
 			GC.LineJoin xlineJoin = null;
 			double[] xlinePattern = null;
+			double xlinePhase = 0;
 			float xstrokeAlpha = 1;
 			if (textMode == TextMode.FILL) {
 				// Simulate BOLD manually
@@ -242,6 +243,7 @@ public final class FontUtils {
 					xstrokePaint = gc.getStrokePaint();
 					xlineJoin = gc.getLineJoin();
 					xlinePattern = gc.getLinePattern();
+					xlinePhase = gc.getLinePhase();
 					xstrokeAlpha = gc.getStrokeAlpha();
 					gc.setLineWidth(enlargement);
 					// A round join makes fill+stroke equal a uniform dilation
@@ -269,99 +271,59 @@ public final class FontUtils {
 				}
 			}
 
-			GeneralPath path = null;
 			if (verticalFont) {
-				// Vertical writing mode
-				// Vertical font
 				gc.transform(AffineTransform.getTranslateInstance(-fontSize / 2.0, 0));
-				int pgid = 0;
-				for (int i = 0; i < glyphCount; ++i) {
-					final var gid = glyphIds[i];
-					if (i == 0 && xadvances != null && xadvances.get(0) != 0) {
-						at.preConcatenate(AffineTransform.getTranslateInstance(0, xadvances.get(0)));
-					} else if (i > 0) {
-						double dy = fm.getAdvance(pgid) + letterSpacing;
-						dy -= fm.getKerning(pgid, gid);
-						if (xadvances != null) {
-							dy += xadvances.get(i);
-						}
-						at.preConcatenate(AffineTransform.getTranslateInstance(0, dy));
-					}
-					pgid = gid;
-					if (font instanceof ShapedFont shapedFont) {
-						var shape = shapedFont.getShapeByGID(gid);
-						if (shape != null) {
-							final var width = (fontSize - fm.getWidth(gid)) / 2.0;
-							final var at2 = AffineTransform.getTranslateInstance(width,
-									font.getVerticalOrigin(gid) * fontSize / FontSource.DEFAULT_UNITS_PER_EM);
-							at2.concatenate(at);
-							if (oblique != null) {
-								shape = oblique.createTransformedShape(shape);
-							}
-							if (path == null) {
-								path = new GeneralPath();
-							}
-							path.append(shape.getPathIterator(at2), false);
-						}
-					} else {
-						final var at2 = AffineTransform.getTranslateInstance(0,
-								FontSource.DEFAULT_VERTICAL_ORIGIN * fontSize / FontSource.DEFAULT_UNITS_PER_EM);
-						at2.concatenate(at);
-						((ImageFont) font).drawGlyphForGid(gc, gid, at2);
+			} else if (direction == Direction.TB) {
+				gc.transform(createSidewaysTransform(font.getFontSource(), fontSize));
+			}
+			GeneralPath path = null;
+			for (int i = 0; i < glyphCount; ++i) {
+				final int gid = glyphIds[i];
+				double advance = xadvances == null ? 0 : xadvances.get(i);
+				if (i > 0) {
+					final int prev = glyphIds[i - 1];
+					advance += fm.getAdvance(prev) + letterSpacing - fm.getKerning(prev, gid);
+				}
+				if (advance != 0) {
+					at.preConcatenate(AffineTransform.getTranslateInstance(verticalFont ? 0 : advance,
+							verticalFont ? advance : 0));
+				}
+
+				// Place the glyph before choosing its ink. Vertical COLR bases can have no outline (2026-12-27).
+				var placement = at;
+				if (verticalFont) {
+					final boolean shaped = font instanceof ShapedFont;
+					final double width = shaped ? (fontSize - fm.getWidth(gid)) / 2.0 : 0;
+					final double origin = shaped ? font.getVerticalOrigin(gid) : FontSource.DEFAULT_VERTICAL_ORIGIN;
+					placement = AffineTransform.getTranslateInstance(width, origin * fontSize / FontSource.DEFAULT_UNITS_PER_EM);
+					placement.concatenate(at);
+				} else {
+					final double offset = fm.getPlacementAdjustment(gid);
+					if (offset != 0) {
+						placement = AffineTransform.getTranslateInstance(offset, 0);
+						placement.concatenate(at);
 					}
 				}
-			} else {
-				if (direction == Direction.TB) {
-					// Turn a horizontal writing font sideways for a vertical writing line.
-					gc.transform(createSidewaysTransform(font.getFontSource(), fontSize));
+				if (oblique != null && font instanceof ShapedFont) {
+					placement = new AffineTransform(placement);
+					placement.concatenate(oblique);
 				}
-				// Horizontal writing
-				int pgid = 0;
-				for (int i = 0; i < glyphCount; ++i) {
-					final int gid = glyphIds[i];
-					if (i == 0 && xadvances != null && xadvances.get(0) != 0) {
-						gc.transform(AffineTransform.getTranslateInstance(xadvances.get(0), 0));
-					} else if (i > 0) {
-						double dx = fm.getAdvance(pgid) + letterSpacing;
-						if (i > 0) {
-							dx -= fm.getKerning(pgid, gid);
-						}
-						if (xadvances != null) {
-							dx += xadvances.get(i);
-						}
-						at.preConcatenate(AffineTransform.getTranslateInstance(dx, 0));
+				if (font instanceof net.zamasoft.pdfg2d.font.ColorGlyphFont cgf && cgf.isColorGlyph(gid)) {
+					if (path != null) {
+						drawPath(gc, path, textMode);
+						path = null;
 					}
-					// Visual shift of glyph bounds (ink) (palt xPlacement, increment ⑤): do not advance the pen (at);
-					// apply only when drawing this glyph.
-					var gat = at;
-					final double placement = fm.getPlacementAdjustment(gid);
-					if (placement != 0) {
-						gat = new AffineTransform(at);
-						gat.preConcatenate(AffineTransform.getTranslateInstance(placement, 0));
-					}
-					if (font instanceof net.zamasoft.pdfg2d.font.ColorGlyphFont cgf && cgf.isColorGlyph(gid)) {
-						// Flush the pending monochrome outline before the color
-						// glyph so drawing order (and thus overlap) is preserved.
-						if (path != null) {
-							drawPath(gc, path, textMode);
-							path = null;
+					cgf.drawColorGlyph(gc, gid, placement);
+				} else if (font instanceof ShapedFont shaped) {
+					final var shape = shaped.getShapeByGID(gid);
+					if (shape != null) {
+						if (path == null) {
+							path = new GeneralPath();
 						}
-						cgf.drawColorGlyph(gc, gid, gat);
-					} else if (font instanceof ShapedFont) {
-						var shape = ((ShapedFont) font).getShapeByGID(gid);
-						if (shape != null) {
-							if (oblique != null) {
-								shape = oblique.createTransformedShape(shape);
-							}
-							if (path == null) {
-								path = new GeneralPath();
-							}
-							path.append(shape.getPathIterator(gat), false);
-						}
-					} else {
-						((ImageFont) font).drawGlyphForGid(gc, gid, gat);
+						path.append(shape.getPathIterator(placement), false);
 					}
-					pgid = gid;
+				} else {
+					((ImageFont) font).drawGlyphForGid(gc, gid, placement);
 				}
 			}
 			if (path != null) {
@@ -371,7 +333,7 @@ public final class FontUtils {
 			if (enlargement > 0) {
 				gc.setLineWidth(xlineWidth);
 				gc.setLineJoin(xlineJoin);
-				gc.setLinePattern(xlinePattern);
+				gc.setLinePattern(xlinePattern, xlinePhase);
 				gc.setStrokePaint(xstrokePaint);
 				gc.setStrokeAlpha(xstrokeAlpha);
 			}

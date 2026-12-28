@@ -3,6 +3,7 @@ package net.zamasoft.pdfg2d.g2d.util;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.util.Arrays;
 import net.zamasoft.pdfg2d.util.ColorUtils;
 
 /**
@@ -139,13 +140,13 @@ public final class RasterEffects {
 		final int halo = 3 * (half + 1);
 		final float[] a = new float[Math.max(w, h) + 2 * halo], b = new float[a.length];
 		for (int y = 0; y < h; ++y) {
-			java.util.Arrays.fill(a, 0, w + 2 * halo, 0f);
+			Arrays.fill(a, 0, w + 2 * halo, 0f);
 			System.arraycopy(plane, y * w, a, halo, w);
 			final float[] r = boxBlurLine(a, b, w + 2 * halo, spans);
 			System.arraycopy(r, halo, plane, y * w, w);
 		}
 		for (int x = 0; x < w; ++x) {
-			java.util.Arrays.fill(a, 0, h + 2 * halo, 0f);
+			Arrays.fill(a, 0, h + 2 * halo, 0f);
 			for (int y = 0; y < h; ++y) {
 				a[halo + y] = plane[y * w + x];
 			}
@@ -353,7 +354,7 @@ public final class RasterEffects {
 		}
 		// Vertical, row by row (the bottom row j of each column's window advances together).
 		final int[] colRunStart = new int[w];
-		java.util.Arrays.fill(colRunStart, Integer.MIN_VALUE / 2);
+		Arrays.fill(colRunStart, Integer.MIN_VALUE / 2);
 		for (int j = 0; j < h + r; ++j) {
 			final int y = j - r;
 			for (int x = 0; x < w; ++x) {

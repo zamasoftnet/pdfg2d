@@ -4,6 +4,7 @@ import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import net.zamasoft.pdfg2d.gc.GC;
@@ -293,11 +294,11 @@ public class GridPDFImposition extends PDFImposition {
 			final int backInner = 2 + 2 * s;
 			final int backOuter = n - 1 - 2 * s;
 			if (this.boundSide == BoundSide.LEFT) {
-				this.emitSheet(java.util.Arrays.asList(this.pageAt(frontOuter), this.pageAt(frontInner)), shift);
-				this.emitSheet(java.util.Arrays.asList(this.pageAt(backInner), this.pageAt(backOuter)), shift);
+				this.emitSheet(Arrays.asList(this.pageAt(frontOuter), this.pageAt(frontInner)), shift);
+				this.emitSheet(Arrays.asList(this.pageAt(backInner), this.pageAt(backOuter)), shift);
 			} else {
-				this.emitSheet(java.util.Arrays.asList(this.pageAt(frontInner), this.pageAt(frontOuter)), shift);
-				this.emitSheet(java.util.Arrays.asList(this.pageAt(backOuter), this.pageAt(backInner)), shift);
+				this.emitSheet(Arrays.asList(this.pageAt(frontInner), this.pageAt(frontOuter)), shift);
+				this.emitSheet(Arrays.asList(this.pageAt(backOuter), this.pageAt(backInner)), shift);
 			}
 		}
 		this.pages.clear();

@@ -1,10 +1,16 @@
 package net.zamasoft.pdfg2d.pdf.font.cid;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 import net.zamasoft.pdfg2d.font.BBox;
+import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.gc.font.Panose;
+import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.PDFOutput;
@@ -49,7 +55,7 @@ public final class CIDUtils {
 
 	public static final int CID_FORCE_BOLD = 1 << 18;
 
-	public static final int DEFAULT_VERTICAL_ORIGIN = net.zamasoft.pdfg2d.font.FontSource.DEFAULT_VERTICAL_ORIGIN;
+	public static final int DEFAULT_VERTICAL_ORIGIN = FontSource.DEFAULT_VERTICAL_ORIGIN;
 
 	public static final int DEFAULT_H = 500;
 
@@ -193,7 +199,7 @@ public final class CIDUtils {
 		if (advanceY == null || advanceY.length == 0) {
 			return;
 		}
-		final var counts = new java.util.TreeMap<Short, Integer>();
+		final var counts = new TreeMap<Short, Integer>();
 		for (int cid = 0; cid < advanceY.length; ++cid) {
 			if (advanceY[cid] == Short.MIN_VALUE) {
 				continue;
@@ -306,7 +312,7 @@ public final class CIDUtils {
 	/** {@link #writeIdentityFont} with the ligature clusters for ToUnicode. */
 	public static void writeIdentityFont(final PDFFragmentOutput out, final XRef xref, final CIDFontSource source,
 			final ObjectRef fontRef, final short[] w, final short[] w2, final short[] vy, final int[] unicodeArray,
-			final java.util.Map<Integer, int[]> clusters) throws IOException {
+			final Map<Integer, int[]> clusters) throws IOException {
 		// Main font
 		String fontName = source.getFontName();
 		out.startObject(fontRef);
@@ -446,7 +452,7 @@ public final class CIDUtils {
 	 * {@code unicodeArray}.
 	 */
 	static void writeIdentityToUnicode(PDFOutput pout, int[] unicodeArray,
-			final java.util.Map<Integer, int[]> clusters) throws IOException {
+			final Map<Integer, int[]> clusters) throws IOException {
 		if (clusters != null && !clusters.isEmpty()) {
 			unicodeArray = unicodeArray.clone();
 			for (final int gid : clusters.keySet()) {
@@ -549,7 +555,7 @@ public final class CIDUtils {
 		pout.lineBreak();
 
 		if (clusters != null && !clusters.isEmpty()) {
-			final var gids = new java.util.TreeSet<Integer>(clusters.keySet());
+			final var gids = new TreeSet<Integer>(clusters.keySet());
 			pout.writeInt(gids.size());
 			pout.writeOperator("beginbfchar");
 			pout.lineBreak();
@@ -612,7 +618,7 @@ public final class CIDUtils {
 	/** Writes the direction-specific Type0 wrapper and its sparse ToUnicode map. */
 	public static void writeEmbeddedFontType0(final PDFFragmentOutput out, final XRef xref,
 			final ObjectRef fontRef, final ObjectRef descendantRef, final String subsetName, final boolean vertical,
-			final int[] unicodeArray, final java.util.Map<Integer, int[]> clusters) throws IOException {
+			final int[] unicodeArray, final Map<Integer, int[]> clusters) throws IOException {
 		out.startObject(fontRef);
 		out.startHash();
 		out.writeName("Type");
@@ -656,8 +662,8 @@ public final class CIDUtils {
 	 * @param text     the drawn text
 	 * @param clusters glyph id to UTF-16 units, filled in
 	 */
-	public static void recordClusters(final net.zamasoft.pdfg2d.gc.text.Text text,
-			final java.util.Map<Integer, int[]> clusters) {
+	public static void recordClusters(final Text text,
+			final Map<Integer, int[]> clusters) {
 		final int[] glyphIds = text.getGlyphIds();
 		final byte[] lengths = text.getClusterLengths();
 		final char[] chars = text.getChars();
@@ -814,7 +820,7 @@ public final class CIDUtils {
 			// cost.
 			byte[] program = FontSubsetCache.get(source, subsetKey);
 			if (program == null) {
-				java.io.ByteArrayOutputStream buff = new java.io.ByteArrayOutputStream(1 << 14);
+				ByteArrayOutputStream buff = new ByteArrayOutputStream(1 << 14);
 				CFFGenerator cff = new CFFGenerator();
 				cff.setSubsetName(subsetName);
 				cff.setEmbedableFont(font);

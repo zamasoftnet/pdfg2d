@@ -27,14 +27,32 @@ import java.util.List;
  * @param exportValues the option export values, one for each of
  *                     {@code options} in the same order, or null when the
  *                     display strings are the export values
+ * @param selectedIndices sorted option indices for multiple selection, null for single selection
  * @author MIYABE Tatsuhiko
  * @since 1.3
  */
 public record ChoiceField(String name, Rectangle2D rect, List<String> options, String selected, boolean combo,
-		String tooltip, double fontSize, boolean readOnly, boolean required, List<String> exportValues)
+		String tooltip, double fontSize, boolean readOnly, boolean required, List<String> exportValues,
+		List<Integer> selectedIndices)
 		implements FormField {
 
+	public ChoiceField(final String name, final Rectangle2D rect, final List<String> options, final String selected,
+			final boolean combo, final String tooltip, final double fontSize, final boolean readOnly,
+			final boolean required, final List<String> exportValues) {
+		this(name, rect, options, selected, combo, tooltip, fontSize, readOnly, required, exportValues, null);
+	}
+
 	public ChoiceField {
+		if (selectedIndices != null) {
+			selectedIndices = List.copyOf(selectedIndices);
+			int last = -1;
+			for (final int index : selectedIndices) {
+				if (index <= last || index >= options.size()) {
+					throw new IllegalArgumentException("Expected increasing option indices.");
+				}
+				last = index;
+			}
+		}
 		// Each option has its export value when export values are given
 		if (exportValues != null && options != null && exportValues.size() != options.size()) {
 			throw new IllegalArgumentException("Export values must match the options: " + exportValues.size()

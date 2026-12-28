@@ -3,9 +3,14 @@ package net.zamasoft.pdfg2d.pdf.font.cid.identity;
 import java.io.File;
 import java.io.IOException;
 
+import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.font.Font;
 import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
+import net.zamasoft.pdfg2d.font.table.GenericCmapFormat;
+import net.zamasoft.pdfg2d.font.table.UvsCmapFormat;
+import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
+import net.zamasoft.pdfg2d.gc.font.Panose;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.font.PDFFont;
 import net.zamasoft.pdfg2d.pdf.font.cid.CIDFontSource;
@@ -27,11 +32,11 @@ public class OpenTypeCIDIdentityFontSource extends OpenTypeFontSource implements
 	 * Performs no file I/O.
 	 */
 	public OpenTypeCIDIdentityFontSource(final File file, final int index, final Direction direction, final short upm,
-			final net.zamasoft.pdfg2d.font.BBox bbox, final String fontName, final String[] aliases,
-			final boolean italic, final net.zamasoft.pdfg2d.gc.font.FontStyle.Weight weight,
-			final net.zamasoft.pdfg2d.gc.font.Panose panose, final short ascent, final short descent,
-			final short spaceAdvance, final net.zamasoft.pdfg2d.font.table.GenericCmapFormat cmap,
-			final net.zamasoft.pdfg2d.font.table.UvsCmapFormat uvsCmap) {
+			final BBox bbox, final String fontName, final String[] aliases,
+			final boolean italic, final FontStyle.Weight weight,
+			final Panose panose, final short ascent, final short descent,
+			final short spaceAdvance, final GenericCmapFormat cmap,
+			final UvsCmapFormat uvsCmap) {
 		super(file, index, direction, upm, bbox, fontName, aliases, italic, weight, panose, ascent, descent,
 				spaceAdvance, cmap, uvsCmap);
 	}

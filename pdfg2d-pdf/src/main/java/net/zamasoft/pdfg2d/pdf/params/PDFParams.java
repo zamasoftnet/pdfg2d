@@ -1,5 +1,7 @@
 package net.zamasoft.pdfg2d.pdf.params;
 
+import java.io.IOException;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import net.zamasoft.pdfg2d.font.FontSourceManager;
@@ -709,7 +711,7 @@ public record PDFParams(
 				throw new IllegalStateException("Bundled sRGB profile is missing.");
 			}
 			return this.withRGBProfile(in.readAllBytes());
-		} catch (java.io.IOException e) {
+		} catch (IOException e) {
 			throw new IllegalStateException(e);
 		}
 	}
@@ -769,6 +771,6 @@ public record PDFParams(
 	 * @return new PDFParams instance
 	 */
 	public PDFParams withCMYKConversion(final CMYKConversion cmykConversion) {
-		return this.with(c -> c.cmykConversion = java.util.Objects.requireNonNull(cmykConversion));
+		return this.with(c -> c.cmykConversion = Objects.requireNonNull(cmykConversion));
 	}
 }

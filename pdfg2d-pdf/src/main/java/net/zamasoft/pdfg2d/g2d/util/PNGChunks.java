@@ -2,8 +2,14 @@ package net.zamasoft.pdfg2d.g2d.util;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.Iterator;
+import java.util.Set;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -20,7 +26,7 @@ public final class PNGChunks {
 	private static final long SIGNATURE = 0x89504E470D0A1A0AL;
 
 	/** An empty IDAT chunk and an IEND chunk. */
-	private static final byte[] NO_IMAGE = java.util.HexFormat.of().parseHex("000000004944415435AF061E0000000049454E44AE426082");
+	private static final byte[] NO_IMAGE = HexFormat.of().parseHex("000000004944415435AF061E0000000049454E44AE426082");
 
 	/** The most bytes of chunks before the image data that are looked at. */
 	private static final int MAX_CHUNKS = 64 << 20;
@@ -60,7 +66,7 @@ public final class PNGChunks {
 		for (int r; n < head.length && (r = in.read(head, n, head.length - n)) > 0;) {
 			n += r;
 		}
-		return n == head.length && java.nio.ByteBuffer.wrap(head).getLong() == SIGNATURE;
+		return n == head.length && ByteBuffer.wrap(head).getLong() == SIGNATURE;
 	}
 
 	/**
@@ -73,13 +79,13 @@ public final class PNGChunks {
 			return true;
 		}
 		final ByteArrayOutputStream chunks = new ByteArrayOutputStream();
-		chunks.writeBytes(java.nio.ByteBuffer.allocate(8).putLong(SIGNATURE).array());
+		chunks.writeBytes(ByteBuffer.allocate(8).putLong(SIGNATURE).array());
 		final byte[] head = new byte[8];
 		try {
 			while (true) {
 				in.readFully(head);
-				final long length = (java.nio.ByteBuffer.wrap(head).getInt() & 0xFFFFFFFFL) + 4;
-				if (new String(head, 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1).equals("IDAT")) {
+				final long length = (ByteBuffer.wrap(head).getInt() & 0xFFFFFFFFL) + 4;
+				if (new String(head, 4, 4, StandardCharsets.ISO_8859_1).equals("IDAT")) {
 					break;
 				}
 				if (chunks.size() + length > MAX_CHUNKS) {
@@ -90,7 +96,7 @@ public final class PNGChunks {
 				chunks.writeBytes(head);
 				chunks.writeBytes(data);
 			}
-		} catch (final java.io.EOFException e) {
+		} catch (final EOFException e) {
 			return true;
 		}
 		chunks.writeBytes(NO_IMAGE);
@@ -112,14 +118,14 @@ public final class PNGChunks {
 		in.readFully(head);
 		out.write(head);
 		int colorType = -1;
-		final java.util.Set<String> seen = new java.util.HashSet<>();
+		final Set<String> seen = new HashSet<>();
 		final byte[] buffer = new byte[8192];
 		try {
 			for (String type = ""; !"IEND".equals(type);) {
 				in.readFully(head);
 				// (the data and the checksum after it)
-				final long length = (java.nio.ByteBuffer.wrap(head).getInt() & 0xFFFFFFFFL) + 4;
-				type = new String(head, 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
+				final long length = (ByteBuffer.wrap(head).getInt() & 0xFFFFFFFFL) + 4;
+				type = new String(head, 4, 4, StandardCharsets.ISO_8859_1);
 				if (!needed(type, length - 4, colorType) || !"IDAT".equals(type) && !seen.add(type)) {
 					in.seek(in.getStreamPosition() + length);
 					continue;
@@ -128,7 +134,7 @@ public final class PNGChunks {
 				for (long rest = length; rest > 0;) {
 					final int n = in.read(buffer, 0, (int) Math.min(buffer.length, rest));
 					if (n <= 0) {
-						throw new java.io.EOFException();
+						throw new EOFException();
 					}
 					if ("IHDR".equals(type) && rest == length && n > 9) {
 						colorType = buffer[9];
@@ -137,7 +143,7 @@ public final class PNGChunks {
 					rest -= n;
 				}
 			}
-		} catch (final java.io.EOFException e) {
+		} catch (final EOFException e) {
 			// A file cut short: the reader draws the rows that are there.
 		}
 		return out.toByteArray();

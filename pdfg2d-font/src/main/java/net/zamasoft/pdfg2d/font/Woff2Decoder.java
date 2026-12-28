@@ -523,7 +523,6 @@ final class Woff2Decoder {
 				temp.delete();
 			}
 		}
-		temp.deleteOnExit();
 		return temp;
 	}
 

@@ -23,8 +23,7 @@ class BridgeGraphics2DHintsTest {
 						return (GC.State) () -> {
 						};
 					}
-					final Class<?> r = m.getReturnType();
-					return r == boolean.class ? false : r.isPrimitive() && r != void.class ? 0 : null;
+					return BridgeGraphics2DStateTest.nothing(m.getReturnType());
 				});
 		return new BridgeGraphics2D(gc);
 	}

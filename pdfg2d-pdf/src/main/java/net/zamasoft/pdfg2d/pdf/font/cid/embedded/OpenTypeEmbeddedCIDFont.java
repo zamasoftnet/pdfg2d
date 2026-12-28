@@ -1,7 +1,10 @@
 package net.zamasoft.pdfg2d.pdf.font.cid.embedded;
 
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.font.Glyph;
@@ -10,6 +13,8 @@ import net.zamasoft.pdfg2d.font.otf.OpenTypeFont;
 import net.zamasoft.pdfg2d.font.table.UvsCmapFormat;
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
+import net.zamasoft.pdfg2d.gc.font.FontFeatureSet;
+import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.gc.font.util.FontUtils;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
@@ -43,7 +48,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	private IntList gidToCid = new IntList(-1);
 
 	/** Original characters for glyphs representing two or more characters (ligatures), for ToUnicode (2026-10-06). */
-	private java.util.Map<Integer, int[]> clusters = new java.util.HashMap<Integer, int[]>();
+	private Map<Integer, int[]> clusters = new HashMap<Integer, int[]>();
 
 	/**
 	 * Constructs a new embedded CID font instance.
@@ -72,7 +77,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	}
 
 	@Override
-	public int toGID(int c, net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+	public int toGID(int c, FontFeatureSet features) {
 		OpenTypeEmbeddedCIDFontSource source = (OpenTypeEmbeddedCIDFontSource) this.getFontSource();
 		int fgid = source.getCmapFormat().mapCharCode(c);
 		// Apply feature substitutions (jp78, etc.) after cmap and before subset registration. addGID handles
@@ -89,7 +94,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	 */
 	@Override
 	public int toGID(final int displayCodePoint, final int logicalCodePoint,
-			net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+			FontFeatureSet features) {
 		final var source = (OpenTypeEmbeddedCIDFontSource) this.getFontSource();
 		int fgid = source.getCmapFormat().mapCharCode(displayCodePoint);
 		fgid = this.substituteFeatures(fgid, features);
@@ -100,7 +105,19 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		return this.addGID(c, c, fgid);
 	}
 
-	private int addGID(final int displayCodePoint, final int logicalCodePoint, int fgid) {
+	private int addGID(final int displayCodePoint, final int logicalCodePoint, final int fgid) {
+		return this.addGID(displayCodePoint, logicalCodePoint, fgid, null);
+	}
+
+	// Two GSUB rules can give different words the same outline and first letter (2026-12-27).
+	private int addLigature(final int previous, final int c, final int fgid, final String suffix) {
+		final int[] prefix = this.clusters.get(previous);
+		final String chars = (prefix == null ? Character.toString(this.gidToCid.get(previous))
+				: new String(prefix, 0, prefix.length)) + suffix;
+		return this.addGID(c, c, fgid, chars);
+	}
+
+	private int addGID(final int displayCodePoint, final int logicalCodePoint, int fgid, final String chars) {
 		if (fgid == 0) {
 			return 0;
 		}
@@ -108,13 +125,13 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		fgid = this.substituteVertical(displayCodePoint, fgid);
 		final boolean verticalFallback = (displayCodePoint == 0x2014 || displayCodePoint == 0x2500)
 				&& directVertical != fgid;
-		final int semanticVariant = logicalCodePoint != displayCodePoint || verticalFallback
-				? logicalCodePoint : 0;
+		final int semanticVariant = chars != null ? this.subset.sequenceVariant(chars)
+				: logicalCodePoint != displayCodePoint || verticalFallback ? logicalCodePoint : 0;
 		final int shapeFlags = this.verticalShapeFlags(displayCodePoint, fgid);
 		int gid = this.subset.register(fgid, shapeFlags, semanticVariant, this.getHAdvance(fgid),
 				this.getVAdvance(fgid), super.getVerticalOrigin(fgid), this.isVertical());
 		final int registered = this.gidToCid.get(gid);
-		if (registered >= 0 && registered != logicalCodePoint) {
+		if (chars == null && registered >= 0 && registered != logicalCodePoint) {
 			// One glyph of the font for two characters (the hyphen and the hyphen-minus of Palatino, the Latin and the
 			// Cyrillic schwa of Times New Roman): the second character gets its own CID with the same outline, so
 			// that each is copied and found as it was written (2026-12-24: both were mapped to the character used
@@ -124,6 +141,9 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		}
 		if (this.gidToCid.get(gid) < 0) {
 			this.gidToCid.set(gid, logicalCodePoint);
+			if (chars != null) {
+				this.clusters.put(gid, chars.chars().toArray());
+			}
 		}
 		return gid;
 	}
@@ -133,14 +153,14 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	}
 
 	@Override
-	public int getLigature(int gid, int cid, net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+	public int getLigature(int gid, int cid, FontFeatureSet features) {
 		return this.getLigatureImpl(gid, cid, features);
 	}
 
-	/** A ligature of three or more characters, registered in the subset under its first character (2026-11-29). */
+	/** A ligature of three or more characters, keyed by its complete input (2026-12-27). */
 	@Override
 	public long getLongLigature(final int gid, final char[] ch, final int off, final int len,
-			final net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+			final FontFeatureSet features) {
 		if (gid <= 0) {
 			return -1;
 		}
@@ -148,12 +168,13 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		if (found == -1) {
 			return -1;
 		}
-		final int ligGid = this.addGID(this.gidToCid.get(gid), (int) (found >>> 32));
+		final int ligGid = this.addLigature(gid, this.gidToCid.get(gid), (int) (found >>> 32),
+				new String(ch, off, (int) found - 1));
 		return ligGid <= 0 ? -1 : ((long) ligGid << 32) | (found & 0xFFFFFFFFL);
 	}
 
 	private int getLigatureImpl(int gid, int cid,
-			net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+			FontFeatureSet features) {
 		if (gid == -1) {
 			return -1;
 		}
@@ -164,14 +185,13 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 			if (fgid == 0) {
 				return -1;
 			}
-			return this.addGID(c, fgid);
+			return this.addLigature(gid, c, fgid, Character.toString(cid));
 		}
 
 		// Translate the subset glyph and the incoming character into font glyph
 		// ids. The feature-aware path applies single substitutions before the
 		// required vertical substitution, then registers the selected ligature
-		// back into the subset. The ligature is keyed to the joining character
-		// for a best-effort ToUnicode mapping.
+		// back into the subset.
 		int firstFgid = this.subset.sourceGid(gid);
 		if (firstFgid < 0) {
 			return -1;
@@ -189,7 +209,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		if (ligFgid <= 0) {
 			return -1;
 		}
-		return this.addGID(cid, ligFgid);
+		return this.addLigature(gid, cid, ligFgid, Character.toString(cid));
 	}
 
 	@Override
@@ -199,7 +219,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	}
 
 	@Override
-	public void drawColorGlyph(GC gc, int gid, java.awt.geom.AffineTransform at) {
+	public void drawColorGlyph(GC gc, int gid, AffineTransform at) {
 		int fgid = this.subset.sourceGid(gid);
 		if (fgid >= 0) {
 			this.drawColorLayers(gc, fgid, at);
@@ -207,14 +227,14 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	}
 
 	@Override
-	public short getAdvanceAdjustment(int gid, net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+	public short getAdvanceAdjustment(int gid, FontFeatureSet features) {
 		// Translate the subset glyph id back to a font glyph id for GPOS.
 		int fgid = this.subset.sourceGid(gid);
 		return fgid >= 0 ? super.getAdvanceAdjustment(fgid, features) : 0;
 	}
 
 	@Override
-	public short getPlacementAdjustment(int gid, net.zamasoft.pdfg2d.gc.font.FontFeatureSet features) {
+	public short getPlacementAdjustment(int gid, FontFeatureSet features) {
 		// Translate the subset glyph id back to a font glyph id for GPOS.
 		int fgid = this.subset.sourceGid(gid);
 		return fgid >= 0 ? super.getPlacementAdjustment(fgid, features) : 0;
@@ -290,7 +310,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 		if (gc instanceof PDFGC) {
 			final var direction = ((OpenTypeEmbeddedCIDFontSource) this.getFontSource()).getDirection();
 			PDFFontUtils.drawCIDTo(((PDFGC) gc).getPDFGraphicsOutput(), text,
-					direction == net.zamasoft.pdfg2d.gc.font.FontStyle.Direction.TB);
+					direction == FontStyle.Direction.TB);
 		} else {
 			FontUtils.drawText(gc, this, text);
 		}
@@ -299,7 +319,7 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 	public void writeTo(PDFFragmentOutput out, XRef xref) throws IOException {
 		OpenTypeEmbeddedCIDFontSource source = (OpenTypeEmbeddedCIDFontSource) this.getFontSource();
 		this.subset.prepare(xref, this.getPSName());
-		final boolean vertical = source.getDirection() == net.zamasoft.pdfg2d.gc.font.FontStyle.Direction.TB;
+		final boolean vertical = source.getDirection() == FontStyle.Direction.TB;
 		CIDUtils.writeEmbeddedFontType0(out, xref, this.fontRef, this.subset.descendantRef(),
 				this.subset.subsetName(), vertical, this.gidToCid.toArray(), this.clusters);
 		if (!this.subset.isWritten()) {

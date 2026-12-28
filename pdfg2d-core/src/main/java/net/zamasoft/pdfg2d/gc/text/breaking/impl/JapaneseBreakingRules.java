@@ -224,7 +224,12 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 
 	@Override
 	public boolean atomic(final char c1, final char c2) {
-		return this.requiresAfter(c1).contains(c2) || this.requiresBefore(c2).contains(c1);
+		return noBreak(c1) || noBreak(c2) || this.requiresAfter(c1).contains(c2) || this.requiresBefore(c2).contains(c1);
+	}
+
+	/** WJ and GL bind on both sides even next to Japanese characters and inline objects (2026-12-27). */
+	protected static boolean noBreak(final char c) {
+		return c == '\u2060' || c == '\uFEFF' || c == '\u00A0' || c == '\u202F' || c == '\u2007';
 	}
 
 	@Override

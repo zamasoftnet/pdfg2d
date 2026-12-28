@@ -25,7 +25,9 @@ public class NoOpGC implements GC {
 			AffineTransform transform,
 			double lineWidth,
 			double[] linePattern,
+			double linePhase,
 			LineJoin lineJoin,
+			double miterLimit,
 			LineCap lineCap,
 			Paint strokePaint,
 			Paint fillPaint,
@@ -35,15 +37,17 @@ public class NoOpGC implements GC {
 			net.zamasoft.pdfg2d.gc.paint.BlendMode blendMode) {
 
 		public GraphicsState(final NoOpGC gc) {
-			this(new AffineTransform(gc.transform), gc.lineWidth, gc.linePattern, gc.lineJoin, gc.lineCap,
-					gc.strokePaint, gc.fillPaint, gc.fillAlpha, gc.strokeAlpha, gc.textMode, gc.blendMode);
+			this(new AffineTransform(gc.transform), gc.lineWidth, gc.linePattern, gc.linePhase, gc.lineJoin, gc.miterLimit,
+					gc.lineCap, gc.strokePaint, gc.fillPaint, gc.fillAlpha, gc.strokeAlpha, gc.textMode, gc.blendMode);
 		}
 
 		public void restore(final NoOpGC gc) {
 			gc.transform = this.transform;
 			gc.lineWidth = this.lineWidth;
 			gc.linePattern = this.linePattern;
+			gc.linePhase = this.linePhase;
 			gc.lineJoin = this.lineJoin;
+			gc.miterLimit = this.miterLimit;
 			gc.lineCap = this.lineCap;
 			gc.fillPaint = this.fillPaint;
 			gc.strokePaint = this.strokePaint;
@@ -59,8 +63,11 @@ public class NoOpGC implements GC {
 	protected double lineWidth = 1;
 
 	protected double[] linePattern = GC.STROKE_SOLID;
+	protected double linePhase;
 
 	protected LineJoin lineJoin = LineJoin.MITER;
+
+	protected double miterLimit = 10;
 
 	protected LineCap lineCap = GC.LineCap.BUTT;
 
@@ -141,7 +148,18 @@ public class NoOpGC implements GC {
 
 	@Override
 	public void setLinePattern(final double[] linePattern) {
+		this.setLinePattern(linePattern, 0);
+	}
+
+	@Override
+	public void setLinePattern(final double[] linePattern, final double phase) {
 		this.linePattern = linePattern;
+		this.linePhase = linePattern == null || linePattern.length == 0 ? 0 : phase;
+	}
+
+	@Override
+	public double getLinePhase() {
+		return this.linePhase;
 	}
 
 	@Override
@@ -160,6 +178,16 @@ public class NoOpGC implements GC {
 	}
 
 	@Override
+	public void setMiterLimit(final double miterLimit) {
+		this.miterLimit = miterLimit;
+	}
+
+	@Override
+	public double getMiterLimit() {
+		return this.miterLimit;
+	}
+
+	@Override
 	public void setLineCap(final LineCap lineCap) {
 		this.lineCap = lineCap;
 	}
@@ -172,6 +200,12 @@ public class NoOpGC implements GC {
 	@Override
 	public void setStrokePaint(final Paint paint) throws GraphicsException {
 		this.strokePaint = paint;
+		this.strokeAlpha = alphaOf(paint);
+	}
+
+	/** The alpha a paint is set with, as in the PDF output, which a caller may set to another after it. */
+	private static float alphaOf(final Paint paint) {
+		return paint instanceof final net.zamasoft.pdfg2d.gc.paint.Color color ? color.getAlpha() : 1;
 	}
 
 	@Override
@@ -182,6 +216,7 @@ public class NoOpGC implements GC {
 	@Override
 	public void setFillPaint(final Paint paint) throws GraphicsException {
 		this.fillPaint = paint;
+		this.fillAlpha = alphaOf(paint);
 	}
 
 	@Override

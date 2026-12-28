@@ -9,9 +9,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.DeflaterOutputStream;
 
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFOutput;
+import net.zamasoft.zstream.io.FragmentedOutput;
+import net.zamasoft.zstream.io.impl.AbstractTempFileOutput;
 
 /**
  * Assembles a Linearized ("Fast Web View") PDF as defined in ISO 32000-1
@@ -64,7 +67,7 @@ final class LinearizedPDFAssembler {
 		this.linDictFlow.flush();
 		this.writer.mainFlow.flush();
 
-		if (!(this.writer.builder instanceof net.zamasoft.zstream.io.impl.AbstractTempFileOutput tempBuilder)) {
+		if (!(this.writer.builder instanceof AbstractTempFileOutput tempBuilder)) {
 			throw new IOException("Linearized output requires AbstractTempFileOutput-backed storage.");
 		}
 
@@ -78,7 +81,7 @@ final class LinearizedPDFAssembler {
 
 	private byte[] assembleLinearizedPdf(
 			final byte[] snapshot,
-			final net.zamasoft.zstream.io.FragmentedOutput.PositionInfo posInfo,
+			final FragmentedOutput.PositionInfo posInfo,
 			final List<ObjectRef> allObjects,
 			final ObjectRef infoRef,
 			final ObjectRef hintRef) throws IOException {
@@ -385,7 +388,7 @@ final class LinearizedPDFAssembler {
 		final var rawHints = new ByteArrayOutputStream();
 		hintBuilder.build(rawHints);
 		final var compressed = new ByteArrayOutputStream();
-		try (final var deflater = new java.util.zip.DeflaterOutputStream(compressed)) {
+		try (final var deflater = new DeflaterOutputStream(compressed)) {
 			deflater.write(rawHints.toByteArray());
 		}
 		return new LinearizedHintBuild(compressed.toByteArray(), hintBuilder.getSharedObjectTableOffset());

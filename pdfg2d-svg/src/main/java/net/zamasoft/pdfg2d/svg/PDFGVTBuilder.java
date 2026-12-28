@@ -45,7 +45,8 @@ public class PDFGVTBuilder extends GVTBuilder {
 	 * <p>
 	 * For each child node with partial transparency (AlphaComposite with
 	 * SRC_OVER rule and alpha &lt; 1.0), this method wraps the node with a
-	 * {@link PDFTransparencyRable} filter to enable proper PDF transparency output.
+	 * {@link PDFTransparencyRable} filter to enable proper PDF transparency output. The node's own filter is drawn
+	 * inside it.
 	 *
 	 * @param ctx the bridge context
 	 * @param e   the DOM element being processed
@@ -73,7 +74,7 @@ public class PDFGVTBuilder extends GVTBuilder {
 			}
 
 			// Wrap with PDF transparency filter
-			gn.setFilter(new PDFTransparencyRable(gn, this.forceVector));
+			gn.setFilter(new PDFTransparencyRable(gn, gn.getFilter(), this.forceVector));
 		}
 	}
 }

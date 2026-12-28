@@ -5,10 +5,13 @@ import java.awt.image.BufferedImage;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Map;
 
 import net.zamasoft.pdfg2d.gc.font.FontManager;
 import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.gc.paint.Color;
+import net.zamasoft.pdfg2d.gc.paint.SpotColor;
+import net.zamasoft.pdfg2d.pdf.gc.DeferredFormPainter;
 import net.zamasoft.pdfg2d.pdf.gc.PDFGroupImage;
 import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 import net.zamasoft.zstream.resolver.Source;
@@ -135,7 +138,8 @@ public interface PDFWriter extends Closeable {
 	PDFNamedOutput createSpecialGraphicsState() throws IOException;
 
 	/**
-	 * Creates a group image, used for transparent images, annotations, etc.
+	 * Creates a group image, used for transparent images, annotations, etc. It is a plain form, painted opaque, in a
+	 * version without transparency ({@link net.zamasoft.pdfg2d.pdf.params.PDFParams.Version#allowsTransparency}).
 	 * 
 	 * @param width  the width
 	 * @param height the height
@@ -160,7 +164,7 @@ public interface PDFWriter extends Closeable {
 	 * @return the XObject resource name
 	 * @throws IOException in case of I/O error
 	 */
-	String createDeferredForm(double width, double height, net.zamasoft.pdfg2d.pdf.gc.DeferredFormPainter painter)
+	String createDeferredForm(double width, double height, DeferredFormPainter painter)
 			throws IOException;
 
 	/**
@@ -241,7 +245,7 @@ public interface PDFWriter extends Closeable {
 	 * @param ctm the current transformation matrix in PDF space when the ExtGState is set, null for the identity
 	 */
 	default String createLuminositySoftMask(String shadingPatternName, double width, double height,
-			java.awt.geom.AffineTransform ctm) throws IOException {
+			AffineTransform ctm) throws IOException {
 		throw new UnsupportedOperationException();
 	}
 
@@ -257,7 +261,7 @@ public interface PDFWriter extends Closeable {
 	 * @return the color space resource name
 	 * @throws IOException if an I/O error occurs
 	 */
-	default String useSeparation(String colorantName, net.zamasoft.pdfg2d.gc.paint.Color alternate)
+	default String useSeparation(String colorantName, Color alternate)
 			throws IOException {
 		throw new UnsupportedOperationException();
 	}
@@ -273,7 +277,7 @@ public interface PDFWriter extends Closeable {
 	 * @return the color space resource name
 	 * @throws IOException if an I/O error occurs
 	 */
-	default String useDeviceN(net.zamasoft.pdfg2d.gc.paint.SpotColor[] colorants) throws IOException {
+	default String useDeviceN(SpotColor[] colorants) throws IOException {
 		throw new UnsupportedOperationException();
 	}
 
@@ -317,7 +321,7 @@ public interface PDFWriter extends Closeable {
 	 * @throws IOException                   if an I/O error occurs
 	 * @throws UnsupportedOperationException when the document is not PDF/VT
 	 */
-	default void nextDocumentPart(java.util.Map<String, String> metadata) throws IOException {
+	default void nextDocumentPart(Map<String, String> metadata) throws IOException {
 		throw new UnsupportedOperationException();
 	}
 

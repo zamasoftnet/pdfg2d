@@ -26,7 +26,7 @@ import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.gc.font.util.FontUtils;
-import net.zamasoft.pdfg2d.gc.paint.RGBAColor;
+import net.zamasoft.pdfg2d.gc.paint.RGBColor;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.util.ShortList;
 
@@ -847,7 +847,7 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 	 * @return {@code true} if it is a color glyph
 	 */
 	protected final boolean hasColorLayers(final int fontGid) {
-		return this.colr != null && this.cpal != null && this.colr.getLayers(fontGid) != null;
+		return this.colr != null && this.source.hasColorLayers(fontGid);
 	}
 
 	/**
@@ -867,6 +867,7 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 		}
 		final var ttf = ((OpenTypeFontSource) this.getFontSource()).getOpenTypeFont();
 		final var savedFill = gc.getFillPaint();
+		final float alpha = gc.getFillAlpha();
 		try (final var state = gc.begin()) {
 			for (final var layer : layers) {
 				final var glyph = ttf.getGlyph(layer.glyphId());
@@ -875,17 +876,18 @@ public abstract class OpenTypeFont implements ShapedFont, ColorGlyphFont {
 				}
 				if (layer.paletteEntry() != 0xFFFF) {
 					final var argb = this.cpal.getColor(0, layer.paletteEntry());
-					gc.setFillPaint(RGBAColor.create(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f,
-							(argb & 0xFF) / 255f, ((argb >>> 24) & 0xFF) / 255f));
+					gc.setFillPaint(RGBColor.create(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f,
+							(argb & 0xFF) / 255f));
+					gc.setFillAlpha(alpha * ((argb >>> 24) & 0xFF) / 255f);
 				} else {
 					gc.setFillPaint(savedFill);
+					gc.setFillAlpha(alpha);
 				}
 				// The glyph outline is already normalized to the standard em, so
 				// the caller's design-units-to-user transform applies directly.
 				gc.fill(at.createTransformedShape(glyph.path()));
 			}
 		}
-		gc.setFillPaint(savedFill);
 	}
 
 	/**

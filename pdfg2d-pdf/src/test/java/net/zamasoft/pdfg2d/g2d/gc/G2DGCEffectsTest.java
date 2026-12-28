@@ -397,14 +397,14 @@ class G2DGCEffectsTest {
 		assertRgbNear(0xFF4E4E1D, canvas.getRGB(5, 10), 1, "the group multiplies the backdrop");
 		assertRgbNear(0xFF64C896, canvas.getRGB(15, 10), 0, "over a transparent backdrop the source shows unchanged");
 
-		// Combine with constant alpha
+		// Combine with constant alpha (set after the paint: a paint brings its own alpha with it)
 		final BufferedImage half = canvas(20, 20);
 		final G2DGC gcHalf = gc(half);
 		gcHalf.setFillPaint(RGBColor.create(1, 1, 1));
 		gcHalf.fill(new Rectangle2D.Double(0, 0, 20, 20));
 		gcHalf.setBlendMode(BlendMode.MULTIPLY);
-		gcHalf.setFillAlpha(0.5f);
 		gcHalf.setFillPaint(BLACK);
+		gcHalf.setFillAlpha(0.5f);
 		gcHalf.fill(new Rectangle2D.Double(0, 0, 20, 20));
 		assertRgbNear(0xFF808080, half.getRGB(10, 10), 1);
 	}

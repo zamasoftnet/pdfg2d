@@ -2,13 +2,15 @@ package net.zamasoft.pdfg2d.pdf.gc;
 
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import net.zamasoft.pdfg2d.font.ColorGlyphFont;
 import net.zamasoft.pdfg2d.font.DrawableFont;
+import net.zamasoft.pdfg2d.font.Font;
 import net.zamasoft.pdfg2d.font.FontMetricsImpl;
 import net.zamasoft.pdfg2d.font.ImageFont;
-import net.zamasoft.pdfg2d.font.ShapedFont;
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.font.FontStyle;
@@ -20,6 +22,8 @@ import net.zamasoft.pdfg2d.pdf.font.PDFFont;
 import net.zamasoft.pdfg2d.pdf.font.PDFFontSource;
 import net.zamasoft.pdfg2d.pdf.font.PDFFontSource.Type;
 import net.zamasoft.pdfg2d.gc.GC.TextMode;
+import net.zamasoft.pdfg2d.gc.text.TextClip;
+import net.zamasoft.pdfg2d.pdf.font.PDFEmbeddedFont;
 
 /**
  * Emits the PDF text operators for {@link PDFGC#drawText}: font selection and
@@ -87,9 +91,11 @@ final class PDFTextRenderer {
 					break;
 			}
 		}
-		// Color fonts (COLR/CPAL) are drawn as stacked filled outlines, so
-		// route a run that contains any color glyph through the outline path.
-		if (font instanceof net.zamasoft.pdfg2d.font.ColorGlyphFont cgf) {
+		return hasColorGlyph(font, text);
+	}
+
+	private static boolean hasColorGlyph(final Font font, final Text text) {
+		if (font instanceof ColorGlyphFont cgf) {
 			final var glyphIds = text.getGlyphIds();
 			for (var i = 0; i < text.getGlyphCount(); ++i) {
 				if (cgf.isColorGlyph(glyphIds[i])) {
@@ -112,7 +118,7 @@ final class PDFTextRenderer {
 	 * tracks (rendering mode and character spacing) is written back after the object.
 	 * </p>
 	 */
-	static void clipText(final PDFGC gc, final java.util.List<net.zamasoft.pdfg2d.gc.text.TextClip.Run> runs)
+	static void clipText(final PDFGC gc, final List<TextClip.Run> runs)
 			throws GraphicsException {
 		try {
 			final var out = gc.out;
@@ -144,19 +150,15 @@ final class PDFTextRenderer {
 					}
 				}
 				// Text space to PDF user space: the y-flip of the page, the placement, and the glyph space's y-up
-				final AffineTransform tm = new AffineTransform(1, 0, 0, -1, 0, out.getHeight());
+				final AffineTransform tm = new AffineTransform(1, 0, 0, -1, 0, out.getOriginY());
 				tm.concatenate(placement);
 				tm.concatenate(new AffineTransform(1, 0, 0, -1, 0, 0));
 				if (fontStyle.getStyle() != Style.NORMAL && !source.isItalic() && fontStyle.getSynthesisStyle()) {
 					tm.concatenate(verticalFont ? new AffineTransform(1, -0.25, 0, 1, 0, 0)
 							: new AffineTransform(1, 0, 0.25, 1, 0, 0));
 				}
-				out.writeRealCoefficient(tm.getScaleX());
-				out.writeRealCoefficient(tm.getShearY());
-				out.writeRealCoefficient(tm.getShearX());
-				out.writeRealCoefficient(tm.getScaleY());
-				out.writeRealExact(tm.getTranslateX());
-				out.writeRealExact(tm.getTranslateY());
+				out.writeMatrix(tm.getScaleX(), tm.getShearY(), tm.getShearX(), tm.getScaleY(),
+						tm.getTranslateX(), tm.getTranslateY());
 				out.writeOperator("Tm");
 				final String name = ((PDFFont) font).getName();
 				out.useResource("Font", name);
@@ -170,7 +172,7 @@ final class PDFTextRenderer {
 					out.writeOperator("Tc");
 					letterSpacing = spacing;
 				}
-				font.drawTo(gc, text);
+				font.drawTo(gc, PDFGlyphText.display(text));
 			}
 			out.writeOperator("ET");
 			out.writeInt(gc.xtextMode.code);
@@ -195,39 +197,24 @@ final class PDFTextRenderer {
 	 */
 	static void drawText(final PDFGC gc, final Text text, final double x, final double y) throws GraphicsException {
 		final var font = ((FontMetricsImpl) text.getFontMetrics()).getFont();
-		final boolean invisible = invisible(gc);
+		boolean invisible = invisible(gc);
 		if (drawsAsOutlines(text)) {
-			if (invisible) {
-				// Paths have no invisible mode and nothing to extract: leave them out
+			if (!invisible) {
+				try (final var gcState = gc.begin()) {
+					gc.transform(AffineTransform.getTranslateInstance(x, y));
+					FontUtils.drawText(gc, (DrawableFont) font, text);
+				}
+			}
+			// Keep the text of embedded color runs searchable even though their ink is paths (2026-12-27).
+			if (gc.artifactDepth != 0 || !(font instanceof PDFEmbeddedFont)
+					|| !hasColorGlyph(font, text)) {
 				return;
 			}
-			final DrawableFont df = (DrawableFont) font;
-			if (font instanceof ShapedFont sf) {
-				final var glyphCount = text.getGlyphCount();
-				final var glyphIds = text.getGlyphIds();
-				boolean hasShape = false;
-				for (var i = 0; i < glyphCount; ++i) {
-					final var gid = glyphIds[i];
-					final var shape = sf.getShapeByGID(gid);
-					if (shape != null && !shape.getPathIterator(null).isDone()) {
-						hasShape = true;
-						break;
-					}
-				}
-				if (!hasShape) {
-					// No characters to draw
-					return;
-				}
-			}
-			try (final var gcState = gc.begin()) {
-				gc.transform(AffineTransform.getTranslateInstance(x, y));
-				FontUtils.drawText(gc, df, text);
-			}
-			return;
+			invisible = true;
 		}
 		assert text.getCharCount() > 0;
 		try {
-			gc.applyStates();
+			gc.applyStates(gc.textMode);
 			if (gc.textMode != gc.xtextMode) {
 				gc.xtextMode = gc.textMode;
 				gc.out.writeInt(gc.textMode.code);
@@ -257,11 +244,12 @@ final class PDFTextRenderer {
 			double xlineWidth = 0;
 			GC.LineJoin xlineJoin = null;
 			double[] xlinePattern = null;
+			double xlinePhase = 0;
 			Paint xstrokePaint = null;
 			float xstrokeAlpha = 1;
 			if (!invisible && gc.textMode == TextMode.FILL) {
 				// Simulate bold manually
-				enlargement = net.zamasoft.pdfg2d.gc.font.util.FontUtils.syntheticBoldWidth(fontStyle, source, size);
+				enlargement = FontUtils.syntheticBoldWidth(fontStyle, source, size);
 				if (enlargement > 0) {
 					// Route the stroke state through the regular applyStates
 					// machinery so that gradient/pattern fills (Pattern CS +
@@ -273,6 +261,7 @@ final class PDFTextRenderer {
 					xlineWidth = gc.getLineWidth();
 					xlineJoin = gc.getLineJoin();
 					xlinePattern = gc.getLinePattern();
+					xlinePhase = gc.getLinePhase();
 					xstrokePaint = gc.getStrokePaint();
 					xstrokeAlpha = gc.getStrokeAlpha();
 					gc.setLineWidth(enlargement);
@@ -280,7 +269,7 @@ final class PDFTextRenderer {
 					gc.setLinePattern(GC.STROKE_SOLID);
 					gc.setStrokePaint(gc.getFillPaint());
 					gc.setStrokeAlpha(gc.getFillAlpha());
-					gc.applyStates();
+					gc.applyStates(gc.textMode);
 				}
 			} else {
 				enlargement = 0;
@@ -336,23 +325,9 @@ final class PDFTextRenderer {
 			final var style = fontStyle.getStyle();
 			if (style != Style.NORMAL && !source.isItalic() && fontStyle.getSynthesisStyle()) {
 				// Simulate italic manually
-				if (verticalFont) {
-					// Vertical italic
-					gc.out.writeReal(1);
-					gc.out.writeReal(-0.25);
-					gc.out.writeReal(0);
-					gc.out.writeReal(1);
-					gc.out.writePosition(drawX, drawY);
-					gc.out.writeOperator("Tm");
-				} else {
-					// Horizontal italic
-					gc.out.writeReal(1);
-					gc.out.writeReal(0);
-					gc.out.writeReal(0.25);
-					gc.out.writeReal(1);
-					gc.out.writePosition(drawX, drawY);
-					gc.out.writeOperator("Tm");
-				}
+				gc.out.writeMatrix(1, verticalFont ? -0.25 : 0, verticalFont ? 0 : 0.25, 1,
+						drawX, gc.out.getOriginY() - drawY);
+				gc.out.writeOperator("Tm");
 			} else {
 				gc.out.writePosition(drawX, drawY);
 				gc.out.writeOperator("Td");
@@ -380,7 +355,7 @@ final class PDFTextRenderer {
 			}
 
 			// Draw
-			font.drawTo(gc, text);
+			font.drawTo(gc, PDFGlyphText.display(text));
 
 			if (invisible) {
 				gc.out.writeInt(gc.xtextMode.code);
@@ -402,7 +377,7 @@ final class PDFTextRenderer {
 			if (enlargement > 0) {
 				gc.setLineWidth(xlineWidth);
 				gc.setLineJoin(xlineJoin);
-				gc.setLinePattern(xlinePattern);
+				gc.setLinePattern(xlinePattern, xlinePhase);
 				gc.setStrokePaint(xstrokePaint);
 				gc.setStrokeAlpha(xstrokeAlpha);
 			}

@@ -49,6 +49,30 @@ public class FontFile implements AutoCloseable {
 	private final boolean woff;
 
 	/**
+	 * The extractions that exist. They are deleted when the process ends at the latest; {@link File#deleteOnExit()} keeps
+	 * the path of every font ever read, also of those deleted (2026-12-28).
+	 */
+	private static final java.util.Set<File> EXTRACTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	static {
+		try {
+			Runtime.getRuntime().addShutdownHook(new Thread(() -> EXTRACTED.forEach(File::delete), "pdfg2d-font-delete"));
+		} catch (final IllegalStateException e) {
+			// First loaded while the process is already ending
+		}
+	}
+
+	private static File extracted(final File file) {
+		EXTRACTED.add(file);
+		return file;
+	}
+
+	private static void delete(final File extracted) {
+		extracted.delete();
+		EXTRACTED.remove(extracted);
+	}
+
+	/**
 	 * @param file The TTC, TTF, or WOFF file.
 	 * @throws IOException If an I/O error occurs.
 	 */
@@ -62,13 +86,13 @@ public class FontFile implements AutoCloseable {
 			if ("wOF2".equals(tag)) {
 				// WOFF2 (supported since 2026-08-05). Woff2Decoder handles Brotli decompression
 				// and reversing glyph table transforms. From here onward, treat it as a regular sfnt.
-				this.file = Woff2Decoder.extract(raf, file);
+				this.file = extracted(Woff2Decoder.extract(raf, file));
 				this.woff = true;
 				this.offsets = new long[] { 0 };
 				this.fonts = new OpenTypeFont[1];
 			} else if ("wOFF".equals(tag)) {
 				// WOFF
-				this.file = extractWoff(raf, file);
+				this.file = extracted(extractWoff(raf, file));
 				this.woff = true;
 
 				// Re-read header from extracted file to check if it's TTC
@@ -134,7 +158,6 @@ public class FontFile implements AutoCloseable {
 				tempFile.delete();
 			}
 		}
-		tempFile.deleteOnExit();
 		return tempFile;
 	}
 
@@ -332,11 +355,7 @@ public class FontFile implements AutoCloseable {
 				// The release holds the extraction, not this object (2026-12-12): holding this, it kept the font
 				// reachable through fonts[], so the Cleaner never closed a font nobody closed and its file stayed.
 				final File extracted = this.file;
-				this.fonts[i] = new OpenTypeFont(fontRaf, () -> {
-					if (!extracted.delete()) {
-						// ignore
-					}
-				});
+				this.fonts[i] = new OpenTypeFont(fontRaf, () -> delete(extracted));
 			} else {
 				this.fonts[i] = new OpenTypeFont(fontRaf);
 			}
@@ -372,7 +391,7 @@ public class FontFile implements AutoCloseable {
 			}
 		}
 		if (this.woff) {
-			this.file.delete();
+			delete(this.file);
 		}
 	}
 }

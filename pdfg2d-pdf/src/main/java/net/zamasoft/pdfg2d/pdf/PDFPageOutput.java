@@ -4,8 +4,14 @@ import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
+import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.pdf.annot.Annot;
+import net.zamasoft.pdfg2d.pdf.form.FormField;
+import net.zamasoft.pdfg2d.pdf.form.RadioGroup;
+import net.zamasoft.pdfg2d.util.ReadingOrder;
 
 /**
  * Output for PDF page content.
@@ -58,6 +64,11 @@ public abstract class PDFPageOutput extends PDFGraphicsOutput {
 	 * @throws IOException in case of I/O error
 	 */
 	public abstract void startBookmark(String title, Point2D location) throws IOException;
+
+	/** The first page can end before the title does. Retain only the outline entry (2026-12-27). */
+	public Consumer<String> bookmarkTitleUpdater() {
+		return null;
+	}
 
 	/**
 	 * Ends a bookmark hierarchy.
@@ -149,6 +160,27 @@ public abstract class PDFPageOutput extends PDFGraphicsOutput {
 	}
 
 	/**
+	 * The place in {@code parent} after the children declared so far (2026-12-27). What is painted there with
+	 * {@link #beginStructContent(StructureRef)} comes between those and the ones declared later, whenever it is painted:
+	 * the text around a picture, a link or an inner block was read after or before all of them.
+	 *
+	 * @param parent a declared element or a place in it, or {@code null} for the root
+	 * @return the place, or {@code null} when untagged
+	 */
+	public StructureRef structPlace(final StructureRef parent) {
+		return null;
+	}
+
+	/** The numbers of the elements and places in the order they are declared, or {@code null} when untagged. */
+	public ReadingOrder structPositions() {
+		return null;
+	}
+
+	/** Moves a declared element after all the children its parent has now (2026-12-27), such as the foot of a table. */
+	public void moveStructElementLast(final StructureRef element) {
+	}
+
+	/**
 	 * Routes subsequently painted content (and annotation associations) to a
 	 * declared structure element until {@link #endStructContent()}. No-op
 	 * for untagged documents or a {@code null} target.
@@ -190,7 +222,13 @@ public abstract class PDFPageOutput extends PDFGraphicsOutput {
 	 * @param field the form field
 	 * @throws java.io.IOException if an I/O error occurs
 	 */
-	public void addFormField(final net.zamasoft.pdfg2d.pdf.form.FormField field) throws java.io.IOException {
+	public void addFormField(final FormField field) throws IOException {
+		this.addFormField(field, null);
+	}
+
+	/** An initial appearance keeps the laid-out value editable without printing it twice (2026-12-27). */
+	public void addFormField(final FormField field,
+			final Consumer<GC> appearance) throws IOException {
 	}
 
 	/**
@@ -207,6 +245,12 @@ public abstract class PDFPageOutput extends PDFGraphicsOutput {
 	 * @param group the radio group
 	 * @throws java.io.IOException if an I/O error occurs
 	 */
-	public void addRadioGroup(final net.zamasoft.pdfg2d.pdf.form.RadioGroup group) throws java.io.IOException {
+	public void addRadioGroup(final RadioGroup group) throws IOException {
+		this.addRadioGroup(group, null);
+	}
+
+	/** Each radio widget has its own initial drawing and clip (2026-12-27). */
+	public void addRadioGroup(final RadioGroup group,
+			final BiConsumer<Integer, GC> appearance) throws IOException {
 	}
 }

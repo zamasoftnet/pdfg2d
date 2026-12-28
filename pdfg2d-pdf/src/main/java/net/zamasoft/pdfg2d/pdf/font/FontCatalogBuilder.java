@@ -1,5 +1,7 @@
 package net.zamasoft.pdfg2d.pdf.font;
 
+import java.awt.Font;
+import java.awt.FontFormatException;
 import java.awt.GraphicsEnvironment;
 import java.io.File;
 import java.io.FileInputStream;
@@ -8,6 +10,7 @@ import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -110,7 +113,7 @@ final class FontCatalogBuilder {
 
 	/** {@code <letter-font>}: builds an AFM core font for Latin text. */
 	FontSource letterFont(final String src, final String encoding)
-			throws IOException, URISyntaxException, java.text.ParseException {
+			throws IOException, URISyntaxException, ParseException {
 		Source source = null;
 		try {
 			source = this.resolve(src);
@@ -125,7 +128,7 @@ final class FontCatalogBuilder {
 
 	/** {@code <symbol-font>}: builds an AFM symbol core font. */
 	FontSource symbolFont(final String src, final String encodingSrc)
-			throws IOException, URISyntaxException, java.text.ParseException {
+			throws IOException, URISyntaxException, ParseException {
 		Source source = null, encodingSource = null;
 		try {
 			source = this.resolve(src);
@@ -265,12 +268,12 @@ final class FontCatalogBuilder {
 
 	/** {@code <system-font>}: builds a system font through AWT. */
 	List<FontSource> systemFont(final String src, final String file, final String dir, final String types,
-			final FontFace face) throws IOException, URISyntaxException, java.awt.FontFormatException {
+			final FontFace face) throws IOException, URISyntaxException, FontFormatException {
 		final List<FontSource> list = new ArrayList<>();
 		if (file != null) {
 			final File theFile = this.toFile(file);
 			try (InputStream in = new FileInputStream(theFile)) {
-				final java.awt.Font font = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in);
+				final Font font = Font.createFont(Font.TRUETYPE_FONT, in);
 				FontLoader.readSystemFont(face, list, types, font, this.nameToCMap);
 			}
 		} else if (dir != null) {
@@ -281,13 +284,13 @@ final class FontCatalogBuilder {
 				if (name.endsWith(".ttf") || name.endsWith(".ttc") || name.endsWith(".otf")
 						|| name.endsWith(".woff")) {
 					try (InputStream in = new FileInputStream(theFile)) {
-						final java.awt.Font font = java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in);
+						final Font font = Font.createFont(Font.TRUETYPE_FONT, in);
 						FontLoader.readSystemFont(face, list, types, font, this.nameToCMap);
 					}
 				}
 			}
 		} else {
-			final java.awt.Font font = java.awt.Font.decode(src);
+			final Font font = Font.decode(src);
 			FontLoader.readSystemFont(face, list, types, font, this.nameToCMap);
 		}
 		return list;
@@ -296,25 +299,25 @@ final class FontCatalogBuilder {
 	/** {@code <all-system-fonts>}: registers all system fonts. */
 	void allSystemFonts(final String dir, final String types, final FontFace face)
 			throws IOException, URISyntaxException {
-		java.awt.Font[] fonts;
+		Font[] fonts;
 		if (dir != null) {
 			final File dirFile = this.toFile(dir);
 			final File[] files = dirFile.listFiles();
-			final List<java.awt.Font> fontList = new ArrayList<>();
+			final List<Font> fontList = new ArrayList<>();
 			for (final File file : files) {
 				try {
 					try (InputStream in = new FileInputStream(file)) {
-						fontList.add(java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, in));
+						fontList.add(Font.createFont(Font.TRUETYPE_FONT, in));
 					}
 				} catch (final Exception e) {
 					LOG.log(Level.WARNING, "Failed to load font file.", e);
 				}
 			}
-			fonts = fontList.toArray(new java.awt.Font[fontList.size()]);
+			fonts = fontList.toArray(new Font[fontList.size()]);
 		} else {
 			fonts = GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts();
 		}
-		for (final java.awt.Font font : fonts) {
+		for (final Font font : fonts) {
 			try {
 				// Preserve the previous behavior: this path also adds wrappers to allFonts
 				// (font-dir adds raw sources; retain this historical asymmetry).

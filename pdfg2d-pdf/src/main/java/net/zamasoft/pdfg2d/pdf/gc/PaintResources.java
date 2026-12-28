@@ -2,22 +2,27 @@ package net.zamasoft.pdfg2d.pdf.gc;
 
 import java.awt.geom.AffineTransform;
 import java.awt.geom.NoninvertibleTransformException;
+import java.awt.geom.Rectangle2D;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Objects;
 
+import net.zamasoft.pdfg2d.g2d.util.RepeatedGradient;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.gc.paint.CMYKColor;
 import net.zamasoft.pdfg2d.gc.paint.Color;
 import net.zamasoft.pdfg2d.gc.paint.ConicGradient;
+import net.zamasoft.pdfg2d.gc.paint.DeviceNColor;
 import net.zamasoft.pdfg2d.gc.paint.GrayColor;
 import net.zamasoft.pdfg2d.gc.paint.LinearGradient;
 import net.zamasoft.pdfg2d.gc.paint.Paint;
 import net.zamasoft.pdfg2d.gc.paint.Pattern;
 import net.zamasoft.pdfg2d.gc.paint.RadialGradient;
 import net.zamasoft.pdfg2d.gc.paint.RGBAColor;
+import net.zamasoft.pdfg2d.gc.paint.SpotColor;
+import net.zamasoft.pdfg2d.gc.paint.SpreadMethod;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFOutput;
 import net.zamasoft.pdfg2d.pdf.color.ColorConverter;
@@ -83,6 +88,7 @@ final class PaintResources {
 						Double.compare(lg1.y1(), lg2.y1()) == 0 &&
 						Double.compare(lg1.x2(), lg2.x2()) == 0 &&
 						Double.compare(lg1.y2(), lg2.y2()) == 0 &&
+						lg1.spread() == lg2.spread() &&
 						Arrays.equals(lg1.colors(), lg2.colors()) &&
 						Arrays.equals(lg1.fractions(), lg2.fractions());
 			}
@@ -110,7 +116,7 @@ final class PaintResources {
 		public int hashCode() {
 			int result = Objects.hash(pageWidth, pageHeight, transform);
 			if (paint instanceof LinearGradient lg) {
-				result = 31 * result + Objects.hash(lg.x1(), lg.y1(), lg.x2(), lg.y2());
+				result = 31 * result + Objects.hash(lg.x1(), lg.y1(), lg.x2(), lg.y2(), lg.spread());
 				result = 31 * result + Arrays.hashCode(lg.colors());
 				result = 31 * result + Arrays.hashCode(lg.fractions());
 			} else if (paint instanceof RadialGradient rg) {
@@ -191,6 +197,15 @@ final class PaintResources {
 					yield name;
 				}
 
+				if (periodic(gradient)) {
+					try {
+						name = linearTile(gc, gradient, at);
+						gc.resourceCache.put(key, name);
+						yield name;
+					} catch (IOException e) {
+						throw new GraphicsException(e);
+					}
+				}
 				try (final var sout = pout.getPdfWriter().createShadingPattern(pout.getHeight(), at)) {
 					sout.writeName("ShadingType");
 					sout.writeInt(2);
@@ -237,12 +252,13 @@ final class PaintResources {
 					yield name;
 				}
 
-				// PDF requires the focal point to lie inside the end circle;
-				// clamp it just inside when the caller placed it outside.
+				// A focus on the circle is taken as just inside: readers differ where the circles touch. One outside
+				// colors a cone and nothing beside it, as in SVG; it was moved into the circle, and an ellipse of the first
+				// color covered a label (2026-12-27)
 				var dx = gp.fx() - gp.cx();
 				var dy = gp.fy() - gp.cy();
 				final var d = Math.sqrt(dx * dx + dy * dy);
-				if (d > radius) {
+				if (d > radius && d <= radius * 1.0001) {
 					final var scale = (radius * .9999) / d;
 					dx *= scale;
 					dy *= scale;
@@ -275,6 +291,115 @@ final class PaintResources {
 			case CONIC_GRADIENT -> conicPaintName(gc, (ConicGradient) paint);
 			case COLOR -> null;
 		};
+	}
+
+	private static boolean periodic(final LinearGradient g) {
+		return g.spread() != SpreadMethod.PAD && (g.x1() != g.x2() || g.y1() != g.y2())
+				&& RepeatedGradient.isTile(g.fractions(), g.colors());
+	}
+
+	/** One cell holds some periods. A cell taller than the page is drawn by PDFium as it is, not from a bitmap. */
+	private static String linearTile(final PDFGC gc, final LinearGradient g, final AffineTransform at)
+			throws IOException {
+		final var writer = (PDFWriterImpl) gc.getPdfWriter();
+		final double dx = g.x2() - g.x1(), dy = g.y2() - g.y1();
+		final var matrix = new AffineTransform(at);
+		matrix.concatenate(new AffineTransform(dx, dy, -dy, dx, g.x1(), g.y1()));
+		final double along = Math.hypot(matrix.getScaleX(), matrix.getShearY());
+		final double across = Math.hypot(matrix.getShearX(), matrix.getScaleY());
+		if (along > 0 && Double.isFinite(along) && across > 0 && Double.isFinite(across)) {
+			matrix.scale(1 / along, 1 / across);
+		}
+		final double height = 4 * Math.hypot(gc.out.getWidth(), gc.out.getHeight());
+		matrix.translate(0, -height / 2);
+		if (RepeatedGradient.isStriped(g.fractions(), g.colors())) {
+			// Not from a soft mask: PDFium masks the tile and what it paints (2026-12-27)
+			final int periods = (int) Math.clamp(Math.ceil(36 / along), 1, 250) * 2;
+			final boolean opaque = !hasAlpha(g.colors());
+			final double bleed = opaque ? along : 0;
+			try (final var tile = writer.createTilingPattern(periods * along, height, gc.out.getHeight(), matrix, bleed)) {
+				final var cell = new PDFGC(tile, gc.resourceCache);
+				for (final var stripe : RepeatedGradient.stripes(g, periods + (opaque ? 1 : 0))) {
+					// Opaque stripes reach to the end under the next ones, or their edges let the ground through
+					final double end = opaque ? periods * along + bleed : stripe.end() * along;
+					cell.setFillPaint(stripe.color());
+					cell.fill(new Rectangle2D.Double(stripe.start() * along, -height, end - stripe.start() * along,
+							3 * height));
+				}
+				return tile.getName();
+			}
+		}
+		// Long ramps lose stripes in readers with a fixed number of samples, thin cells round to nothing (2026-12-27).
+		// Even steps keep reflections in phase. Both ramp lengths divide 255 sample intervals.
+		final boolean thin = along < 2;
+		final int step = thin ? 10 : 4;
+		final int count = thin ? 17 : 5;
+		matrix.scale(along, 1);
+		final var ramp = new LinearGradient(0, 0, count, 0, g.fractions(), g.colors(), new AffineTransform(), g.spread());
+		final var key = new ShadingKey(0, 0, ramp.transform(), ramp);
+		var shading = gc.resourceCache.get(key);
+		if (shading == null) {
+			final var type = shadingColorType(writer.getParams(), g.colors());
+			final var converter = type == Color.Type.CMYK ? writer.colorConverter() : null;
+			final var period = writer.createFunction(out -> writeFunction(out, type, g.colors(), g.fractions(), converter,
+					converter != null && allStopsNeutral(g.colors(), converter)));
+			try (final var out = writer.createShading()) {
+				shading = out.getName();
+				out.writeName("ShadingType");
+				out.writeInt(2);
+				out.writeName("Coords");
+				out.startArray();
+				out.writeInt(0);
+				out.writeInt(0);
+				out.writeInt(count);
+				out.writeInt(0);
+				out.endArray();
+				// Extending the end colors paints solid wedges past a rotated tile in some readers (2026-12-27).
+				writeShadingColorSpace(out, type, type == Color.Type.RGB ? writer.pdfXRGBProfileRef() : null);
+				out.writeName("Function");
+				writePeriods(out, period, count, g.spread() == SpreadMethod.REFLECT);
+			}
+			gc.resourceCache.put(key, shading);
+		}
+		try (final var tile = writer.createTilingPattern(step, height, gc.out.getHeight(), matrix, count - step)) {
+			tile.useResource("Shading", shading);
+			tile.writeName(shading);
+			tile.writeOperator("sh");
+			return tile.getName();
+		}
+	}
+
+	private static void writePeriods(final PDFOutput out, final ObjectRef period, final int count,
+			final boolean reflect) throws IOException {
+		out.startHash();
+		out.writeName("FunctionType");
+		out.writeInt(3);
+		out.writeName("Domain");
+		out.startArray();
+		out.writeInt(0);
+		out.writeInt(1);
+		out.endArray();
+		out.writeName("Functions");
+		out.startArray();
+		for (int i = 0; i < count; ++i) {
+			out.writeObjectRef(period);
+		}
+		out.endArray();
+		out.writeName("Bounds");
+		out.startArray();
+		for (int i = 1; i < count; ++i) {
+			out.writeRealCoefficient((double) i / count);
+		}
+		out.endArray();
+		out.writeName("Encode");
+		out.startArray();
+		for (int i = 0; i < count; ++i) {
+			final int reverse = reflect ? i & 1 : 0;
+			out.writeInt(reverse);
+			out.writeInt(1 - reverse);
+		}
+		out.endArray();
+		out.endHash();
 	}
 
 	private record ConicMesh(double[] decode, byte[] vertexData) {
@@ -590,6 +715,19 @@ final class PaintResources {
 	private static void writeShadingFunction(final PDFOutput sout, final Color.Type colorType,
 			final Color[] colors, final double[] fractions, final ColorConverter converter,
 			final boolean neutralGradient, final ObjectRef rgbProfileRef) throws IOException {
+		writeShadingColorSpace(sout, colorType, rgbProfileRef);
+		sout.writeName("Extend");
+		sout.startArray();
+		sout.writeBoolean(true);
+		sout.writeBoolean(true);
+		sout.endArray();
+		sout.lineBreak();
+		sout.writeName("Function");
+		writeFunction(sout, colorType, colors, fractions, converter, neutralGradient);
+	}
+
+	private static void writeShadingColorSpace(final PDFOutput sout, final Color.Type colorType,
+			final ObjectRef rgbProfileRef) throws IOException {
 		sout.writeName("ColorSpace");
 		if (colorType == Color.Type.RGB && rgbProfileRef != null) {
 			// PDF/X-4 (PRESERVE): RGB shadings are tagged with the shared sRGB
@@ -608,15 +746,10 @@ final class PaintResources {
 			sout.writeName(colorSpaceName);
 		}
 		sout.lineBreak();
+	}
 
-		sout.writeName("Extend");
-		sout.startArray();
-		sout.writeBoolean(true);
-		sout.writeBoolean(true);
-		sout.endArray();
-		sout.lineBreak();
-
-		sout.writeName("Function");
+	private static void writeFunction(final PDFOutput sout, final Color.Type colorType, final Color[] colors,
+			final double[] fractions, final ColorConverter converter, final boolean neutralGradient) throws IOException {
 		sout.startHash();
 		if (colors.length <= 2
 				&& (fractions == null || fractions.length == 0 || (fractions.length == 1 && fractions[0] == 0)
@@ -801,7 +934,7 @@ final class PaintResources {
 		} else {
 			return null;
 		}
-		if (!hasAlpha(colors)) {
+		if (!hasAlpha(colors) || paint instanceof LinearGradient lg && periodic(lg)) {
 			return null;
 		}
 
@@ -929,8 +1062,8 @@ final class PaintResources {
 	/** Gradient stops: named-color stops contribute their alternate's type. */
 	private static Color.Type stopType(final Color color) {
 		return switch (color.getColorType()) {
-			case SPOT -> ((net.zamasoft.pdfg2d.gc.paint.SpotColor) color).effectiveColor().getColorType();
-			case DEVICEN -> ((net.zamasoft.pdfg2d.gc.paint.DeviceNColor) color).effectiveColor().getColorType();
+			case SPOT -> ((SpotColor) color).effectiveColor().getColorType();
+			case DEVICEN -> ((DeviceNColor) color).effectiveColor().getColorType();
 			default -> color.getColorType();
 		};
 	}
@@ -941,12 +1074,12 @@ final class PaintResources {
 		// Gradient interpolation happens in a process color space; spot and
 		// DeviceN stops are flattened to their tinted alternates.
 		if (color.getColorType() == Color.Type.SPOT) {
-			writeColor(sout, colorType, ((net.zamasoft.pdfg2d.gc.paint.SpotColor) color).effectiveColor(),
+			writeColor(sout, colorType, ((SpotColor) color).effectiveColor(),
 					converter, neutralGradient);
 			return;
 		}
 		if (color.getColorType() == Color.Type.DEVICEN) {
-			writeColor(sout, colorType, ((net.zamasoft.pdfg2d.gc.paint.DeviceNColor) color).effectiveColor(),
+			writeColor(sout, colorType, ((DeviceNColor) color).effectiveColor(),
 					converter, neutralGradient);
 			return;
 		}
