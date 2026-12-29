@@ -35,6 +35,9 @@ public class TextAtomizer implements FilterGlyphHandler {
 	 */
 	private char prevChar = 0;
 
+	/** The character before {@link #prevChar}, 0 if a control stands between them. */
+	private char beforePrevChar = 0;
+
 	private TextControl beforeControl = null;
 
 	/**
@@ -245,9 +248,10 @@ public class TextAtomizer implements FilterGlyphHandler {
 	 */
 	private void nextGlyph(final char c1, final char c2, final boolean bound) {
 		if (!bound && this.prevChar != 0 && this.prevChar != JOIN_NEXT
-				&& (this.isBreak() || !this.rules.atomic(this.prevChar, c1))) {
+				&& (this.isBreak() || !this.rules.atomic(this.beforePrevChar, this.prevChar, c1))) {
 			this.internalFlush();
 		}
+		this.beforePrevChar = this.prevChar;
 		this.prevChar = c2;
 	}
 

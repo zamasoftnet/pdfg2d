@@ -51,7 +51,9 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 	};
 
 	/**
-	 * Whether a character above U+00FF is a letter, mark or digit of a script written with spaces between words, so
+	 * Whether a character above U+00FF is a letter, mark or digit of a script written with spaces between words, or a
+	 * currency symbol, a numero or a minus sign, which stay with the number beside them (UAX #14 LB25; 2026-12-29,
+	 * measured round 149, modz.fr: 27,49€ in a narrow box was set on two lines, as only $, ¥ and £ counted), so
 	 * that a line does not break inside the word (2026-11-25, a test with real web documents, copperpdf4
 	 * docs/history/2026-11-25-realweb-test.md). Until then only Latin-1 counted: every character above it required
 	 * nothing after it, and words in Latin Extended (Polish, Czech, Vietnamese), Greek, Cyrillic, Armenian, Hebrew,
@@ -63,7 +65,12 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 	 * @return {@code true} if the character belongs to a word
 	 */
 	static boolean isWordCharacter(final char c) {
+		if (c == '\u2116' || c == '\u2212') {
+			return true;
+		}
 		switch (Character.getType(c)) {
+			case Character.CURRENCY_SYMBOL:
+				return UnicodeBlock.of(c) != UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS;
 			case Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER,
 					Character.MODIFIER_LETTER, Character.OTHER_LETTER, Character.NON_SPACING_MARK,
 					Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK, Character.DECIMAL_DIGIT_NUMBER,
@@ -234,6 +241,15 @@ public class JapaneseBreakingRules implements TextBreakingRules {
 			return false;
 		}
 		return noBreak(c1) || noBreak(c2) || this.requiresAfter(c1).contains(c2) || this.requiresBefore(c2).contains(c1);
+	}
+
+	/**
+	 * A hyphen that does not stand behind a word is the sign of the number after it: -50% is not broken, 1234-5678 is
+	 * (2026-12-29, as browsers do), and so are 100%-150% and 120\u20ac-350\u20ac.
+	 */
+	@Override
+	public boolean atomic(final char before, final char c1, final char c2) {
+		return this.atomic(c1, c2) || c1 == '-' && Character.isDigit(c2) && !LATIN_OR_DIGIT.contains(before);
 	}
 
 	/** WJ and GL bind on both sides even next to Japanese characters and inline objects (2026-12-27). */

@@ -665,6 +665,14 @@ public class G2DGC implements GC {
 		} finally {
 			lg.dispose();
 		}
+		if (this.awtFillPaint instanceof final java.awt.Color color) {
+			// One plane, convolved near the edges only, as PDFGC does (2026-12-29): a shadow inside a button lies in a layer
+			// as large as the paper
+			RasterEffects.blurSolidInPlace(layer, deviceSigma, color.getRed() / 255f, color.getGreen() / 255f,
+					color.getBlue() / 255f);
+			this.drawLayer(layer, region.x, region.y);
+			return;
+		}
 		this.drawLayer(RasterEffects.blurPremultiplied(layer, deviceSigma), region.x, region.y);
 	}
 

@@ -119,6 +119,39 @@ public class PDFGCFilterTest {
 		assertRasterImage(rendered.bytes);
 	}
 
+	/** A group that only sets states and clips, or draws only such groups, needs no picture (2026-12-29). */
+	@Test
+	public void testBlankGroupMakesNoImage() throws Exception {
+		for (final boolean nested : new boolean[] { false, true }) {
+			final var rendered = render(uncompressed(), gc -> {
+				final GroupImageGC group = gc.createFilterGroup(1000, 1000);
+				group.setFillPaint(RGBColor.create(.8f, .2f, .1f));
+				group.clip(SHAPE);
+				if (nested) {
+					final GroupImageGC inner = gc.createFilterGroup(1000, 1000);
+					inner.setFillAlpha(.5f);
+					group.drawImage(inner.finish());
+				}
+				return gc.drawGroupEffects(group.finish(), new GroupEffects(null, 2, null, 1));
+			});
+			assertEquals(GC.GroupEffectsResult.VECTOR, rendered.result);
+			assertTrue(imageStreams(rendered.bytes).isEmpty());
+		}
+	}
+
+	/** A line of no width has no area, but it is drawn. */
+	@Test
+	public void testHairlineIsNotBlank() throws Exception {
+		final var rendered = render(uncompressed(), gc -> {
+			final GroupImageGC group = gc.createFilterGroup(GROUP_SIZE, GROUP_SIZE);
+			group.setLineWidth(0);
+			group.draw(new java.awt.geom.Line2D.Double(10, 20, 60, 20));
+			return gc.drawGroupEffects(group.finish(), new GroupEffects(null, 2, null, 1));
+		});
+		assertEquals(GC.GroupEffectsResult.RASTERIZED, rendered.result);
+		assertRasterImage(rendered.bytes);
+	}
+
 	@Test
 	public void testLargeGroupRasterizesOnlyPaddedContentBoundsAndOffsetsPlacement() throws Exception {
 		final PDFParams params = uncompressed();

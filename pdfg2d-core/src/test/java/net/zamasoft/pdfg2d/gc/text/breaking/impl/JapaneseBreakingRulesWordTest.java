@@ -89,4 +89,23 @@ public class JapaneseBreakingRulesWordTest {
 		assertTrue(RULES.atomic('/', '%'));
 		assertTrue(RULES.atomic('8', '%'));
 	}
+
+	/** A currency symbol, a numero and a minus stay with their number (2026-12-29); the full-width ones break. */
+	@Test
+	public void currencySymbolsStayWithTheirNumber() {
+		assertWhole("27,49\u20ac", "\u20ac100", "\u20b91,299", "100\u20bd", "\u21165", "\u221250%");
+		assertBreakable("5\uffe5", "\uffe05", "\u20ac\u6f22");
+	}
+
+	/** A hyphen is the sign of the number after it, but not behind a word, a percentage or a price (2026-12-29). */
+	@Test
+	public void hyphenBeforeANumberIsItsSign() {
+		for (final char before : "\0 (:\u6f22".toCharArray()) {
+			assertTrue(RULES.atomic(before, '-', '5'), String.valueOf(before));
+		}
+		for (final char before : "4aZ\u00e9%\u20ac$".toCharArray()) {
+			assertFalse(RULES.atomic(before, '-', '5'), String.valueOf(before));
+		}
+		assertFalse(RULES.atomic('\0', '-', 'a'));
+	}
 }

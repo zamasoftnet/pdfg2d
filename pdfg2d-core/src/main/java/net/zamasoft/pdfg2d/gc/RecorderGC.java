@@ -159,6 +159,9 @@ public class RecorderGC extends NoOpGC {
 	/** A non-finite drawing operation makes a reduced bound unsafe to use. */
 	private boolean contentBoundsUnknown;
 
+	/** Whether anything was drawn, also what has no area of its own (a line of no width). */
+	private boolean drawn;
+
 	/** Nested replacement scopes are collapsed to their outermost scope. */
 	private boolean inTextReplacement;
 
@@ -464,6 +467,7 @@ public class RecorderGC extends NoOpGC {
 	public void drawText(final Text text, final double x, final double y) throws GraphicsException {
 		super.drawText(text, x, y);
 		if (text != null) {
+			this.drawn = true;
 			final double advance = text.getAdvance();
 			final double ascent = text.getAscent();
 			final double descent = text.getDescent();
@@ -479,6 +483,7 @@ public class RecorderGC extends NoOpGC {
 		if (shape == null) {
 			return;
 		}
+		this.drawn = true;
 		final Rectangle2D bounds = shape.getBounds2D();
 		if (!finite(bounds) || !Double.isFinite(padding)) {
 			this.contentBoundsUnknown = true;
@@ -495,7 +500,11 @@ public class RecorderGC extends NoOpGC {
 		if (image instanceof RecorderImage recorded) {
 			this.noteFigure(recorded.getAltString());
 			bounds = recorded.getContentBounds();
+			if (recorded.isBlank()) {
+				return;
+			}
 		}
+		this.drawn = true;
 		if (bounds == null || bounds.isEmpty()) {
 			bounds = new Rectangle2D.Double(0, 0, image.getWidth(), image.getHeight());
 		}
@@ -595,6 +604,9 @@ public class RecorderGC extends NoOpGC {
 	public static class RecorderImage extends NoOpImage {
 		protected final Page page;
 		private final Rectangle2D contentBounds;
+
+		/** Whether nothing was drawn. */
+		boolean blank;
 		private String alt;
 
 		@Override
@@ -647,6 +659,15 @@ public class RecorderGC extends NoOpGC {
 			return this.contentBounds == null ? null
 					: new Rectangle2D.Double(this.contentBounds.getX(), this.contentBounds.getY(),
 							this.contentBounds.getWidth(), this.contentBounds.getHeight());
+		}
+
+		/**
+		 * Whether nothing was drawn: neither pixels nor a layer are needed for it.
+		 *
+		 * @return {@code true} for a group that only set states or clips
+		 */
+		public boolean isBlank() {
+			return this.blank;
 		}
 
 		@Override
@@ -719,6 +740,7 @@ public class RecorderGC extends NoOpGC {
 			final RecorderImage image = new RecorderImage(this.width, this.height, page,
 					this.contentBoundsSnapshot());
 			image.created = this.created;
+			image.blank = !super.drawn;
 			final StringBuilder names = super.figureNames;
 			image.alt = names == null ? null : names.toString();
 			return image;

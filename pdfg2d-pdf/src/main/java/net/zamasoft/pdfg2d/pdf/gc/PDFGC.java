@@ -680,6 +680,10 @@ public class PDFGC implements GC, Closeable {
 	}
 
 	private GroupEffectsResult rasterizeGroup(final RecorderImage recorded, final GroupEffects effects) {
+		if (recorded.isBlank()) {
+			// (aikido.dev, 2026-12-29: a blurred overlay without content was a picture of the whole paper on 12 pages)
+			return GroupEffectsResult.VECTOR;
+		}
 		final AffineTransform current = this.actualTransform == null
 				? new AffineTransform()
 				: new AffineTransform(this.actualTransform);

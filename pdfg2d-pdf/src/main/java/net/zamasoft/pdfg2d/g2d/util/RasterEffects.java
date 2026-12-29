@@ -56,6 +56,12 @@ public final class RasterEffects {
 	/**
 	 * Applies Gaussian blur to one plane (separable convolution; values outside the plane are 0).
 	 *
+	 * <p>
+	 * Goes along the rows, one weight of the kernel at a time, which the JIT compiles to vector instructions
+	 * (2026-12-29, measured round 146, aikido.dev: the shadows of 3000 x 4900 pixels took 80 s, most of it in the columns, read
+	 * one value a row). Each value adds up its terms in the order of the kernel, so the result is the same to the last bit.
+	 * </p>
+	 *
 	 * @param plane w*h values; modified in place
 	 */
 	public static void gaussianBlur(final float[] plane, final int w, final int h, final double sigma) {
@@ -68,25 +74,25 @@ public final class RasterEffects {
 		// Horizontal.
 		for (int y = 0; y < h; ++y) {
 			final int row = y * w;
-			for (int x = 0; x < w; ++x) {
-				float sum = 0;
-				final int lo = Math.max(-r, -x), hi = Math.min(r, w - 1 - x);
-				for (int i = lo; i <= hi; ++i) {
-					sum += plane[row + x + i] * k[i + r];
-				}
-				tmp[row + x] = sum;
+			for (int i = Math.max(-r, 1 - w); i <= Math.min(r, w - 1); ++i) {
+				final int x = Math.max(0, -i);
+				addWeighted(tmp, row + x, plane, row + x + i, w - Math.abs(i), k[i + r]);
 			}
 		}
+		Arrays.fill(plane, 0, w * h, 0f);
 		// Vertical.
-		for (int x = 0; x < w; ++x) {
-			for (int y = 0; y < h; ++y) {
-				float sum = 0;
-				final int lo = Math.max(-r, -y), hi = Math.min(r, h - 1 - y);
-				for (int i = lo; i <= hi; ++i) {
-					sum += tmp[(y + i) * w + x] * k[i + r];
-				}
-				plane[y * w + x] = sum;
+		for (int y = 0; y < h; ++y) {
+			for (int i = Math.max(-r, -y); i <= Math.min(r, h - 1 - y); ++i) {
+				addWeighted(plane, y * w, tmp, (y + i) * w, w, k[i + r]);
 			}
+		}
+	}
+
+	/** Adds n values of {@code from}, times the weight, to those of {@code to}. */
+	private static void addWeighted(final float[] to, final int toAt, final float[] from, final int fromAt, final int n,
+			final float weight) {
+		for (int i = 0; i < n; ++i) {
+			to[toAt + i] += from[fromAt + i] * weight;
 		}
 	}
 
