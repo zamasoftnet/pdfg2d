@@ -232,12 +232,12 @@ class ImageFlow {
 	}
 
 	/**
-	 * Encodes an opaque CMYK image as an Adobe-style four-component JPEG: inverted samples behind an APP14 marker
+	 * Encodes the colors of a CMYK image (its alpha is in the mask) as an Adobe-style four-component JPEG: inverted samples behind an APP14 marker
 	 * with transform 0, the form Photoshop writes and pass-through CMYK JPEGs take (they get the same inverted
 	 * {@code /Decode}). Before 2026-10-20 CMYK output always fell back to Flate, ignoring a JPEG request
 	 * (a publishing report: a 132 MB CMYK book against 18.6 MB in gray).
 	 *
-	 * @param image  opaque CMYK image
+	 * @param image  CMYK image
 	 * @param writer JPEG writer chosen for the request; replaced by one that accepts rasters if it does not
 	 * @param param  write parameters (quality)
 	 * @param out    destination of the JPEG bytes
@@ -763,10 +763,12 @@ class ImageFlow {
 				if (resize) {
 					final var type = image.getType();
 					final var resizedColorModel = image.getColorModel();
-					if (maxWidth > 0 && width > maxWidth)
-						width = maxWidth;
-					if (maxHeight > 0 && height > maxHeight)
-						height = maxHeight;
+					// Both sides by one ratio (2026-12-30: each was cut to its own limit, and a picture kept seven
+					// times the pixels along one side)
+					final double scale = Math.min(maxWidth > 0 ? maxWidth / orgWidth : 1,
+							maxHeight > 0 ? maxHeight / orgHeight : 1);
+					width = Math.max(1, (int) Math.round(orgWidth * scale));
+					height = Math.max(1, (int) Math.round(orgHeight * scale));
 
 					if (resizedColorModel.getNumColorComponents() == 4) {
 						// Interpolate CMYK per component without passing through RGB. getScaledInstance changes plate composition
@@ -987,12 +989,6 @@ class ImageFlow {
 						if (!generated && (width + height) > this.params.imageCompressionLossless()) {
 							imageType = imageCompression;
 						}
-						if (imageType != PDFParams.ImageCompression.FLATE && cm.hasAlpha()
-								&& cm.getNumColorComponents() == 4) {
-							// The alpha-stripped copy handed to the encoder is gray or RGB;
-							// a /DeviceCMYK dictionary would not match a 3-channel JPEG
-							imageType = PDFParams.ImageCompression.FLATE;
-						}
 						if (imageType == PDFParams.ImageCompression.JPEG2000 && cm.getNumColorComponents() == 4) {
 							// Four-component JPX is not written (its reading is not checked either, see above);
 							// a lossy CMYK request falls back to JPEG as below PDF 1.5
@@ -1125,7 +1121,7 @@ class ImageFlow {
 						switch (imageType) {
 							case JPEG, JPEG2000 -> {
 								if (deviceCMYK) {
-									// Only JPEG reaches here for CMYK (no alpha, JPX fell back above)
+									// Only JPEG reaches here for CMYK (JPX fell back above)
 									try {
 										writeAdobeCmykJpeg(image, iw, iwParams, out);
 									} finally {

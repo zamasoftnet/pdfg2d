@@ -328,14 +328,49 @@ public class PdfXImageTest {
 		}
 	}
 
+	/** The colors of a picture with alpha become a CMYK JPEG too, and the alpha goes to the mask (2026-12-30; Flate before). */
 	@Test
-	public void testLossyAlphaCmykFallsBackToFlate() throws Exception {
-		final var params = params(PDFParams.Version.V_PDFX1A)
-				.withImageCompression(PDFParams.ImageCompression.JPEG).withImageCompressionLossless(0);
-		try (final var loaded = singleImage(generate("x1a-lossy-cmyk-alpha.pdf", params, alphaPng, false))) {
-			assertColorSpaceName("DeviceCMYK", loaded.image());
-			assertFalse(filters(loaded.image()).contains("DCTDecode"), "CMYK+alpha must not be JPEG encoded as RGB");
-			assertEquals(W * H * 4, decoded(loaded.image()).length);
+	public void testLossyAlphaCmykUsesCmykJpeg() throws Exception {
+		final var flat = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		for (var y = 0; y < 16; ++y) {
+			for (var x = 0; x < 16; ++x) {
+				flat.setRGB(x, y, (x < 8 ? 0x80000000 : 0xFF000000) | 0xB2363E);
+			}
+		}
+		final var png = writePng("flat-alpha.png", flat);
+		for (final var version : List.of(PDFParams.Version.V_PDFX1A, PDFParams.Version.V_PDFX4)) {
+			final var params = params(version).withColorMode(PDFParams.ColorMode.CMYK);
+			final byte[] flate;
+			try (final var loaded = singleImage(generate(version + "-flat-alpha.pdf", params, png, false))) {
+				flate = decoded(loaded.image());
+			}
+			try (final var loaded = singleImage(generate(version + "-lossy-flat-alpha.pdf", params
+					.withImageCompression(PDFParams.ImageCompression.JPEG).withImageCompressionLossless(0), png, false))) {
+				final var image = loaded.image();
+				assertColorSpaceName("DeviceCMYK", image);
+				assertEquals(List.of("DCTDecode"), filters(image));
+				assertNotNull(image.getCOSArray(COSName.DECODE), "inverted samples need an inverted /Decode");
+				assertNotNull(image.getItem(version == PDFParams.Version.V_PDFX1A ? COSName.MASK : COSName.SMASK));
+				final var samples = rawJpegSamples(decodedRaw(image));
+				assertEquals(flate.length, samples.length);
+				for (var i = 0; i < samples.length; ++i) {
+					assertEquals(flate[i] & 0xFF, 255 - samples[i], 3, version + " component " + i);
+				}
+			}
+		}
+	}
+
+	/** Limits on the width and the height shrink both sides by one ratio (2026-12-30; each side was cut to its own before). */
+	@Test
+	public void testSizeLimitsKeepTheRatio() throws Exception {
+		final var png = writePng("wide.png", new BufferedImage(80, 20, BufferedImage.TYPE_INT_RGB));
+		for (final int[] size : new int[][] { { 40, 0, 40, 10 }, { 0, 10, 40, 10 }, { 40, 15, 40, 10 }, { 60, 5, 20, 5 },
+				{ 2, 0, 2, 1 }, { 100, 100, 80, 20 } }) {
+			final var params = params(PDFParams.Version.V_PDFX4).withMaxImageWidth(size[0]).withMaxImageHeight(size[1]);
+			try (final var loaded = singleImage(generate("limit-" + size[0] + "-" + size[1] + ".pdf", params, png, false))) {
+				assertEquals(size[2], loaded.image().getInt(COSName.WIDTH), "width within " + size[0] + "x" + size[1]);
+				assertEquals(size[3], loaded.image().getInt(COSName.HEIGHT), "height within " + size[0] + "x" + size[1]);
+			}
 		}
 	}
 
