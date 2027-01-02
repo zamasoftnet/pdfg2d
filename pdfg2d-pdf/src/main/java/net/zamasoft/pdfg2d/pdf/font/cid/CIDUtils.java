@@ -10,6 +10,7 @@ import java.util.TreeSet;
 import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.gc.font.Panose;
+import net.zamasoft.pdfg2d.gc.text.Graphemes;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
@@ -657,7 +658,8 @@ public final class CIDUtils {
 	 * Records the source characters of every glyph that stands for more than
 	 * one character (a ligature: fi, ffi, ...) so that ToUnicode can map it to
 	 * all of them. A single code per glyph lost the other characters
-	 * ("Office" extracted as "Ofice").
+	 * ("Office" extracted as "Ofice"). Not the silent ones at its end (2027-01-01): one name with a variation selector or a
+	 * mark of direction put it behind every other use of that glyph, and the word was not found.
 	 *
 	 * @param text     the drawn text
 	 * @param clusters glyph id to UTF-16 units, filled in
@@ -669,8 +671,8 @@ public final class CIDUtils {
 		final char[] chars = text.getChars();
 		int c = 0;
 		for (int i = 0; i < text.getGlyphCount(); ++i) {
-			final int len = lengths[i];
-			if (len > 1 && c + len <= text.getCharCount()) {
+			final int len = c + lengths[i] > text.getCharCount() ? 0 : Graphemes.shownEnd(chars, c, c + lengths[i]) - c;
+			if (len > 1) {
 				final int[] units = new int[len];
 				for (int j = 0; j < len; ++j) {
 					units[j] = chars[c + j];
@@ -680,7 +682,7 @@ public final class CIDUtils {
 					clusters.put(glyphIds[i], units);
 				}
 			}
-			c += len;
+			c += lengths[i];
 		}
 	}
 

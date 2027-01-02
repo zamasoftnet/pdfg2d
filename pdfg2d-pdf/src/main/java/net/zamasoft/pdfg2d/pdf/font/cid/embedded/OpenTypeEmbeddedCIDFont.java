@@ -183,9 +183,11 @@ class OpenTypeEmbeddedCIDFont extends OpenTypeFont implements PDFEmbeddedFont {
 			int c = this.gidToCid.get(gid);
 			int fgid = ucf.mapCharCode(c, cid);
 			if (fgid == 0) {
-				return -1;
+				// The glyph the character has anyway: the font lists the sequence as a default one, or not at all
+				// (2027-01-01, names in business forms: an empty em followed the first character of Katsushika)
+				fgid = this.subset.sourceGid(gid);
 			}
-			return this.addLigature(gid, c, fgid, Character.toString(cid));
+			return fgid <= 0 ? -1 : this.addLigature(gid, c, fgid, Character.toString(cid));
 		}
 
 		// Translate the subset glyph and the incoming character into font glyph

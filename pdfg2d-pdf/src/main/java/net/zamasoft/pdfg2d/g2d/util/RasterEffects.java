@@ -109,6 +109,13 @@ public final class RasterEffects {
 	 */
 	public static final double BOX_BLUR_SIGMA = 8;
 
+	/**
+	 * The widest σ (pixels) blurred with the exact kernel in a shadow: the cost of a pixel grows with it, and nothing finer than
+	 * a pixel of this blur can be seen in it. Wider ones take three boxes, or larger pixels where the picture may choose them
+	 * (2027-01-02, rounds 171-180, geo.de: the shadows of σ 155 behind columns as high as the page took 8 s a page).
+	 */
+	public static final double EXACT_BLUR_SIGMA = 32;
+
 	/** Blurs all four planes of a filter layer as {@link #filterBlur(float[], int, int, double)} does. */
 	public static void filterBlur(final float[][] planes, final int w, final int h, final double sigma) {
 		for (final float[] plane : planes) {
@@ -250,7 +257,11 @@ public final class RasterEffects {
 	public static BufferedImage blurPremultiplied(final BufferedImage image, final double sigma) {
 		final int w = image.getWidth(), h = image.getHeight();
 		final float[][] p = toPlanes(image);
-		gaussianBlur(p, w, h, sigma);
+		if (sigma > EXACT_BLUR_SIGMA) {
+			filterBlur(p, w, h, sigma);
+		} else {
+			gaussianBlur(p, w, h, sigma);
+		}
 		return toPremultipliedImage(p, w, h);
 	}
 
@@ -270,7 +281,8 @@ public final class RasterEffects {
 	 * @param red the red component of the fill (0..1, not premultiplied)
 	 * @param green the green component of the fill (0..1, not premultiplied)
 	 * @param blue the blue component of the fill (0..1, not premultiplied)
-	 * @return the number of pixels convolved, as {@link #gaussianBlurSparse(float[], int, int, double)} counts them
+	 * @return the number of pixels convolved, as {@link #gaussianBlurSparse(float[], int, int, double)} counts them; 0 where σ
+	 *         is above {@link #EXACT_BLUR_SIGMA} and nothing is convolved
 	 */
 	public static long blurSolidInPlace(final BufferedImage image, final double sigma, final float red,
 			final float green, final float blue) {
@@ -280,7 +292,13 @@ public final class RasterEffects {
 		for (int i = 0; i < a.length; ++i) {
 			a[i] = (data[i] >>> 24) / 255f;
 		}
-		final long work = gaussianBlurSparse(a, w, h, sigma);
+		final long work;
+		if (sigma > EXACT_BLUR_SIGMA) {
+			filterBlur(a, w, h, sigma);
+			work = 0;
+		} else {
+			work = gaussianBlurSparse(a, w, h, sigma);
+		}
 		// Runs of one value (inside and outside the shape) reuse the last pixel.
 		float lastValue = Float.NaN;
 		int lastPixel = 0;

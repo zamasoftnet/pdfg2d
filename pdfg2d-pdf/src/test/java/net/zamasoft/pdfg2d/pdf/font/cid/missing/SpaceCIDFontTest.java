@@ -38,18 +38,21 @@ class SpaceCIDFontTest {
 		assertEquals(0, font.getAdvance(font.toGID(0xE0100)));
 	}
 
-	/** So are the tags after a flag, the bidi isolates and the other characters of no mark (2026-12-29). */
+	/**
+	 * So are the tags after a flag, the bidi isolates and the other characters of no mark (2026-12-29), and the
+	 * anchors of an annotation (2027-01-01).
+	 */
 	@Test
 	void ignorableCharactersAreInvisible() {
 		final var source = SpaceCIDFontSource.INSTANCES_LTR;
 		final var font = (SpaceCIDFont) source.createFont("SPACE", null);
 		for (final int c : new int[] { 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180E, 0x180F, 0x200B, 0x200C,
 				0x200D, 0x200E, 0x200F, 0x202A, 0x202E, 0x2060, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0x206F, 0x3164, 0xFEFF,
-				0xFFA0, 0xFFF0, 0x1BCA0, 0x1D173, 0xE0001, 0xE0067, 0xE007F }) {
+				0xFFA0, 0xFFF0, 0xFFF9, 0xFFFB, 0x1BCA0, 0x1D173, 0xE0001, 0xE0067, 0xE007F }) {
 			assertTrue(source.canDisplay(c), "U+" + Integer.toHexString(c));
 			assertEquals(0, font.getAdvance(font.toGID(c)), "U+" + Integer.toHexString(c));
 		}
-		for (final int c : new int[] { 0xAD, 0x0300, 0x0350, 0x1161, 0x17B6, 0x1810, 0x2010, 0x2030, 0x2070, 0x3165, 0xFFF9,
+		for (final int c : new int[] { 0xAD, 0x0300, 0x0350, 0x1161, 0x17B6, 0x1810, 0x2010, 0x2030, 0x2070, 0x3165,
 				0xFFFD, 0x1F3F4 }) {
 			assertFalse(source.canDisplay(c), "U+" + Integer.toHexString(c));
 		}

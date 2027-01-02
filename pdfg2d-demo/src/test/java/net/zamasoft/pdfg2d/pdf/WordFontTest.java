@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -37,8 +38,16 @@ public class WordFontTest {
 		return fonts(s, "CoverageA", "CoverageB");
 	}
 
-	/** The font of each glyph, in order, with the font list of these families. */
+	/** The font of each character, in order, with the font list of these families. */
 	private static List<String> fonts(final String s, final String... families) throws Exception {
+		return glyphs(s, families).stream().flatMap(glyph -> Collections.nCopies(glyph.characters(), glyph.font()).stream())
+				.toList();
+	}
+
+	private record Glyph(String font, int characters) {
+	}
+
+	private static List<Glyph> glyphs(final String s, final String... families) throws Exception {
 		final var fsm = new PDFFontSourceManager();
 		for (final String[] f : new String[][] { { "coverage-a.ttf", "CoverageA" }, { "coverage-b.ttf", "CoverageB" },
 				{ "ipaexm.ttf", "IPAexMincho" } }) {
@@ -49,7 +58,7 @@ public class WordFontTest {
 		}
 		final var shaper = new PDFWriterImpl(new StreamFragmentedOutput(new ByteArrayOutputStream()),
 				PDFParams.createDefault().withFontSourceManager(fsm)).getFontManager().getTextShaper();
-		final List<String> fonts = new ArrayList<>();
+		final List<Glyph> glyphs = new ArrayList<>();
 		shaper.setGlyphHandler(new GlyphHandler() {
 			private String font;
 
@@ -60,9 +69,7 @@ public class WordFontTest {
 
 			@Override
 			public void glyph(final int charOffset, final char[] ch, final int coff, final byte clen, final int gid) {
-				for (int i = 0; i < clen; ++i) {
-					fonts.add(this.font);
-				}
+				glyphs.add(new Glyph(this.font, clen));
 			}
 
 			@Override
@@ -94,7 +101,7 @@ public class WordFontTest {
 		final char[] text = s.toCharArray();
 		shaper.characters(0, text, 0, text.length);
 		shaper.close();
-		return fonts;
+		return glyphs;
 	}
 
 	@Test
@@ -142,13 +149,16 @@ public class WordFontTest {
 	}
 
 	/**
-	 * The word joiner and the invisible operators come from the space font even when a font of the list has them
-	 * (2026-12-05): CoverageB's is a box 600 wide, as Noto Serif's U+2060 that widened a book's page numbers.
+	 * The word joiner and the invisible operators show nothing even when a font of the list has them (2026-12-05):
+	 * CoverageB's is a box 600 wide, as Noto Serif's U+2060 that widened a book's page numbers. The joiner, which a line
+	 * looks at to break, comes from the space font; an operator belongs to the glyph before it (2027-01-01).
 	 */
 	@Test
 	public void theWordJoinerIsInvisible() throws Exception {
-		assertEquals(List.of("CoverageB", "CoverageB", "SPACE", "CoverageB", "CoverageB"), fonts("ab⁠cd",
-				"CoverageB"));
-		assertEquals("SPACE", fonts("x⁢y", "CoverageB").get(1));
+		final var letter = new Glyph("CoverageB", 1);
+		final var space = new Glyph("SPACE", 1);
+		assertEquals(List.of(letter, letter, space, letter, letter), glyphs("ab\u2060cd", "CoverageB"));
+		assertEquals(List.of(new Glyph("CoverageB", 2), letter), glyphs("x\u2062y", "CoverageB"));
+		assertEquals(List.of(space, letter), glyphs("\u2062y", "CoverageB"));
 	}
 }

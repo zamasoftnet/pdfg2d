@@ -22,6 +22,7 @@ import net.zamasoft.pdfg2d.font.AbstractFontSource;
 import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.font.FontFile;
 import net.zamasoft.pdfg2d.font.FontSource;
+import net.zamasoft.pdfg2d.font.LineMetrics;
 import net.zamasoft.pdfg2d.font.VariableFontInstancer;
 import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
 import net.zamasoft.pdfg2d.font.table.Os2Table;
@@ -167,6 +168,7 @@ public final class FontLoader {
 					ckfont.setItalic(face.fontStyle == Style.ITALIC);
 					ckfont.setWeight(face.fontWeight);
 					ckfont.setWidthClass(face.widthClass);
+					applyLineMetrics(ckfont, face);
 					list.add(ckfont);
 					if (vcmapObj == null) {
 						break;
@@ -237,6 +239,7 @@ public final class FontLoader {
 			((AbstractFontSource) source).setWeight(face.fontWeight);
 		}
 		((AbstractFontSource) source).setWidthClass(face.widthClass);
+		applyLineMetrics((AbstractFontSource) source, face);
 
 		LOG.fine("System font: " + source);
 		return source;
@@ -317,6 +320,7 @@ public final class FontLoader {
 			source.setItalic(face.fontStyle == Style.ITALIC);
 			source.setWeight(face.fontWeight);
 			source.setWidthClass(face.widthClass);
+			applyLineMetrics(source, face);
 
 			LOG.fine("CID-Keyed font: " + source);
 			result[k] = source;
@@ -416,6 +420,14 @@ public final class FontLoader {
 		}
 		((AbstractFontSource) source).setItalic(italic);
 		((AbstractFontSource) source).setWeight(weight);
+		applyLineMetrics(source, face);
+	}
+
+	/** The metrics of a line of the font settings, where they give them. */
+	private static void applyLineMetrics(final AbstractFontSource source, final FontFace face) {
+		if (face.lineMetrics != null) {
+			source.setLineMetrics(face.lineMetrics);
+		}
 	}
 
 	private static boolean parseItalic(String italic) {
@@ -475,6 +487,10 @@ public final class FontLoader {
 		String panose = atts.getValue("panose");
 		if (panose != null) {
 			face.panose = FontLoader.decodePanose(panose);
+		}
+		String lineMetrics = atts.getValue("line-metrics");
+		if (lineMetrics != null) {
+			face.lineMetrics = LineMetrics.parse(lineMetrics);
 		}
 		String fontName = atts.getValue("name");
 		if (fontName != null) {
@@ -563,6 +579,7 @@ public final class FontLoader {
 					continue;
 				}
 				copy.setWidthClass(base.getWidthClass());
+				copy.setLineMetrics(base.getLineMetrics());
 				copy.setVariation(Map.of("wght", (double) w));
 				list.add(copy);
 			}

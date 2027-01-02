@@ -15,6 +15,53 @@ public final class Graphemes {
 		return c >= 0xFE00 && c <= 0xFE0F || c >= 0xE0100 && c <= 0xE01EF;
 	}
 
+	/**
+	 * A format character that shows nothing and goes with the character before it (2027-01-01): the marks, embeddings and
+	 * isolates of direction, as in the dates and paths copied from the dialogs of Windows, the operators of formulas
+	 * that are not written, and the annotation anchors. Not the characters a line looks at to break, U+200B, U+2060 and
+	 * U+FEFF.
+	 */
+	public static boolean hidden(final int c) {
+		return c >= 0x200E && c <= 0x200F || c >= 0x202A && c <= 0x202E || c >= 0x2061 && c <= 0x206F && c != 0x2065
+				|| c == 0x061C || c == 0x180E || c >= 0xFFF9 && c <= 0xFFFB;
+	}
+
+	/** Whether a character may change the glyph before it and shows nothing where it does not. */
+	public static boolean silent(final int c) {
+		return hidden(c) || selector(c) || c == 0x200C || c == 0x200D || c == 0x034F || c == 0x17B4 || c == 0x17B5
+				|| c >= 0x180B && c <= 0x180F || c >= 0xE0020 && c <= 0xE007F;
+	}
+
+	/**
+	 * Whether a joiner or a non-joiner is part of the spelling of a word, as in Persian and the scripts of India: the text
+	 * taken from the page must keep it, though it shows nothing (2027-01-01).
+	 */
+	public static boolean spells(final int previous, final int c) {
+		return (c == 0x200C || c == 0x200D) && (previous >= 0x0600 && previous <= 0x109F || previous >= 0x1780 && previous <= 0x18AF);
+	}
+
+	/** Whether a character has no place of its own in a line: letter-spacing and justification pass it over. */
+	public static boolean adjoins(final int previous, final int c) {
+		return c == 0x200B || c == 0x2060 || c == 0xFEFF || silent(c) || joins(previous, c);
+	}
+
+	/** The end of the characters that a glyph shows, before the silent ones behind them. */
+	public static int shownEnd(final char[] ch, final int off, final int limit) {
+		for (int end = limit; end > off;) {
+			final int c = Character.codePointBefore(ch, end, off);
+			if (!silent(c)) {
+				return end;
+			}
+			end -= Character.charCount(c);
+		}
+		return limit;
+	}
+
+	/** The last character that a glyph shows. */
+	public static int last(final char[] ch, final int off, final int limit) {
+		return Character.codePointBefore(ch, shownEnd(ch, off, limit), off);
+	}
+
 	public static boolean joins(final int previous, final int c) {
 		if (previous <= 0) {
 			return false;
@@ -26,7 +73,7 @@ public final class Graphemes {
 		if (previous == 0x200D && Character.isExtendedPictographic(c)
 				|| previous == 0x094D && c >= 0x0915 && c <= 0x0939
 				|| c == 0x200D || c == 0x200C || c >= 0x1F3FB && c <= 0x1F3FF || c >= 0xE0020 && c <= 0xE007F
-				|| c == 0x0E33 || c == 0x0EB3 || regional(previous) && regional(c)) {
+				|| c == 0x0E33 || c == 0x0EB3 || regional(previous) && regional(c) || hidden(c)) {
 			return true;
 		}
 		if (c >= 0x1100 && c <= 0x11FF || c >= 0xAC00 && c <= 0xD7A3) {
@@ -47,7 +94,14 @@ public final class Graphemes {
 
 	/** Consume a glyph. Regional indicators pair from the start of a run of flags. */
 	public static int after(final int previous, final char[] ch, final int off, final int len) {
-		final int last = Character.codePointBefore(ch, off + len, off);
+		int end = off + len;
+		while (end > off && hidden(ch[end - 1])) {
+			--end;
+		}
+		if (end == off) {
+			return previous;
+		}
+		final int last = Character.codePointBefore(ch, end, off);
 		return regional(last) && (len > 2 || regional(previous)) ? -1 : last;
 	}
 
@@ -92,5 +146,17 @@ public final class Graphemes {
 		}
 		final String nfc = Normalizer.normalize(new String(ch, off, len), Normalizer.Form.NFC);
 		return nfc.codePointCount(0, nfc.length()) == 1 ? nfc.codePointAt(0) : -1;
+	}
+
+	/**
+	 * The character that Unicode has a character equal to, itself for most: the semicolon for the Greek question mark, the
+	 * letter for the signs of the ohm, the kelvin and the &aring;ngstr&ouml;m, the unified ideograph for a compatibility one.
+	 */
+	public static int standard(final int c) {
+		if (c < 0x374 || c > 0x387 && c < 0x1F71 || c > 0x232A && c < 0xF900 || c > 0xFAD9 && c < 0x2F800 || c > 0x2FA1D) {
+			return c;
+		}
+		final String nfc = Normalizer.normalize(Character.toString(c), Normalizer.Form.NFC);
+		return nfc.codePointCount(0, nfc.length()) == 1 ? nfc.codePointAt(0) : c;
 	}
 }

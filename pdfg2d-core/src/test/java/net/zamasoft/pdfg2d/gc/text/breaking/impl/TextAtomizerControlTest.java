@@ -151,4 +151,14 @@ public class TextAtomizerControlTest {
 	public void keptControlsBreakOnBothSides() {
 		assertEquals("ab|_|cd|/|ef", atomize("ab_cd/ef", false));
 	}
+
+	/** A mark of direction gives no break: neither before nor behind it, nor does it take one away (2027-01-01). */
+	@Test
+	public void aMarkOfDirectionIsNoPlaceToBreak() {
+		assertAtoms("\u200Eab_|\u200Ecd");
+		assertAtoms("ab\u200E_|cd");
+		assertAtoms("1\u200E2\u200E3");
+		assertAtoms("\u6771|\u4EAC");
+		assertAtoms("\u6771\u200E|\u4EAC");
+	}
 }

@@ -76,7 +76,7 @@ public class SpaceCIDFontSource extends MissingCIDFontSource {
 		return c == 0x034F || c == 0x061C || c == 0x115F || c == 0x1160 || c == 0x17B4 || c == 0x17B5
 				|| c >= 0x180B && c <= 0x180F || c >= 0x200B && c <= 0x200F || c >= 0x202A && c <= 0x202E
 				|| c >= 0x2060 && c <= 0x206F || c == 0x3164 || Graphemes.selector(c) || c == 0xFEFF || c == 0xFFA0
-				|| c >= 0xFFF0 && c <= 0xFFF8 || c >= 0x1BCA0 && c <= 0x1BCA3 || c >= 0x1D173 && c <= 0x1D17A
+				|| c >= 0xFFF0 && c <= 0xFFFB || c >= 0x1BCA0 && c <= 0x1BCA3 || c >= 0x1D173 && c <= 0x1D17A
 				|| c >= 0xE0000 && c <= 0xE0FFF;
 	}
 

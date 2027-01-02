@@ -77,6 +77,16 @@ public class FontSourceWrapper implements FontSource {
 	}
 
 	@Override
+	public LineMetrics getLineMetrics() {
+		return this.source.getLineMetrics();
+	}
+
+	@Override
+	public double getMiddle() {
+		return this.source.getMiddle();
+	}
+
+	@Override
 	public String getFontName() {
 		return this.source.getFontName();
 	}

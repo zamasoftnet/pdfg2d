@@ -24,6 +24,7 @@ import net.zamasoft.pdfg2d.gc.font.FontStyle;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.gc.font.util.FontUtils;
 import net.zamasoft.pdfg2d.gc.text.GlyphAdvances;
+import net.zamasoft.pdfg2d.gc.text.Graphemes;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.PDFGraphicsOutput;
 
@@ -285,22 +286,22 @@ public class PDFFontUtils {
 			}
 			try {
 				char[] gchars = chars;
-				int off = k;
+				int off = k, end = k + gclen;
 				int turn = 0; // 1: a quarter clockwise, 2: to the upper right
-				if (gclen == 1) {
+				if (Graphemes.shownEnd(chars, k, k + gclen) == k + 1) {
 					final char c = chars[k];
 					final char form = verticalForm(c);
 					if (form != 0 && awtFont.canDisplay(form)) {
 						gchars = new char[] { form };
 						off = 0;
+						end = 1;
 					} else if (c == '、' || c == '。' || c == '，' || c == '．') {
 						turn = 2;
 					} else if (form != 0 && c != '！' && c != '？' || isTurnedInVertical(c)) {
 						turn = 1;
 					}
 				}
-				final GlyphVector gv = awtFont.layoutGlyphVector(FRC, gchars, off, off + gclen,
-						Font.LAYOUT_LEFT_TO_RIGHT);
+				final GlyphVector gv = awtFont.layoutGlyphVector(FRC, gchars, off, end, Font.LAYOUT_LEFT_TO_RIGHT);
 				final double advance = gv.getGlyphPosition(gv.getNumGlyphs()).getX();
 				final AffineTransform at;
 				if (turn == 1) {

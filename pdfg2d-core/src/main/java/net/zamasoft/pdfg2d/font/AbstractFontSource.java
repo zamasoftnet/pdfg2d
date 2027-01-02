@@ -41,6 +41,9 @@ public abstract class AbstractFontSource implements FontSource {
 	/** Width class (OS/2 usWidthClass 1..9). Index restoration and face declarations override it (2026-08-29). */
 	protected int widthClass = NORMAL_WIDTH_CLASS;
 
+	/** The metrics of a line; null for the ascent and the descent. Index restoration and font settings override them. */
+	protected LineMetrics lineMetrics = null;
+
 	/**
 	 * Constructs a new AbstractFontSource.
 	 */
@@ -94,6 +97,20 @@ public abstract class AbstractFontSource implements FontSource {
 	@Override
 	public final int getWidthClass() {
 		return this.widthClass;
+	}
+
+	/**
+	 * Sets what the font asks for the height of a line.
+	 *
+	 * @param lineMetrics the metrics of a line
+	 */
+	public final void setLineMetrics(final LineMetrics lineMetrics) {
+		this.lineMetrics = lineMetrics;
+	}
+
+	@Override
+	public LineMetrics getLineMetrics() {
+		return this.lineMetrics != null ? this.lineMetrics : FontSource.super.getLineMetrics();
 	}
 
 	@Override

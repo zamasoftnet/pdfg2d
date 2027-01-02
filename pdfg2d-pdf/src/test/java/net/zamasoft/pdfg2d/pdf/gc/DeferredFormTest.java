@@ -57,6 +57,24 @@ public class DeferredFormTest {
 		assertTrue(Pattern.compile("/BBox \\[\\s*0 0 30 10\\s*\\]").matcher(pdf).find(), pdf);
 	}
 
+	/** A form can hold another one, which is painted too. */
+	@Test
+	public void testFormInAForm() throws Exception {
+		final int[] painted = { 0 };
+		final var pdf = render(uncompressed(), gc -> {
+			++painted[0];
+			((PDFGC) gc).drawDeferredForm(20, 8, inner -> {
+				++painted[0];
+				inner.fill(new Rectangle2D.Double(0, 0, 20, 8));
+				return null;
+			});
+			return null;
+		});
+		assertEquals(2, painted[0]);
+		assertTrue(Pattern.compile("/BBox \\[\\s*0 0 30 10\\s*\\]").matcher(pdf).find(), pdf);
+		assertTrue(Pattern.compile("/BBox \\[\\s*0 0 20 8\\s*\\]").matcher(pdf).find(), pdf);
+	}
+
 	/** Content left of the rectangle (an overflowing page number) widens the bounding box. */
 	@Test
 	public void testBoundingBoxFollowsPaintedBounds() throws Exception {

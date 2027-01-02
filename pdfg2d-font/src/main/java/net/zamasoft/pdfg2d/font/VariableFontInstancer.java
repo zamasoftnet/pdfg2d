@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -381,7 +382,8 @@ public final class VariableFontInstancer {
 	}
 
 	private static void applyAvar(final ByteBuffer bb, final int off, final double[] coords) {
-		final int axisCount = bb.getShort(off + 4) & 0xFFFF;
+		// (After the version and a reserved field: read from that, it was 0, and no weight was mapped, until 2027-01-01)
+		final int axisCount = bb.getShort(off + 6) & 0xFFFF;
 		int p = off + 8;
 		for (int i = 0; i < axisCount && i < coords.length; ++i) {
 			final int pairs = bb.getShort(p) & 0xFFFF;
@@ -925,6 +927,9 @@ public final class VariableFontInstancer {
 		}
 		if (g.composite) {
 			// Apply to component offsets (ARGS_ARE_XY_VALUES only).
+			if (componentsOutgrowBytes(g, deltas)) {
+				widenComponents(g);
+			}
 			final ByteBuffer bb = ByteBuffer.wrap(g.compositeData).order(ByteOrder.BIG_ENDIAN);
 			for (int i = 0; i < g.componentCount; ++i) {
 				if (!g.componentArgsAreXY[i]) {
@@ -947,5 +952,48 @@ public final class VariableFontInstancer {
 			g.xs[i] += (int) Math.round(deltas[0][i]);
 			g.ys[i] += (int) Math.round(deltas[1][i]);
 		}
+	}
+
+	private static boolean componentsOutgrowBytes(final Glyph g, final double[][] deltas) {
+		for (int i = 0; i < g.componentCount; ++i) {
+			if (!g.componentArgsAreWords[i] && g.componentArgsAreXY[i]) {
+				final int o = g.componentOffsets[i];
+				final long x = g.compositeData[o] + Math.round(deltas[0][i]);
+				final long y = g.compositeData[o + 1] + Math.round(deltas[1][i]);
+				if (x != (byte) x || y != (byte) y) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Gives the components room for offsets of 16 bits (2027-01-01: those of one byte wrapped round, so the dots of Arabic
+	 * letters in bold went to the other side of the letter).
+	 */
+	private static void widenComponents(final Glyph g) {
+		final byte[] wide = new byte[g.compositeData.length + 2 * g.componentCount];
+		int from = 0, to = 0;
+		for (int i = 0; i < g.componentCount; ++i) {
+			final int args = g.componentOffsets[i];
+			final int size = args - from;
+			System.arraycopy(g.compositeData, from, wide, to, size);
+			to += size;
+			from = args;
+			g.componentOffsets[i] = to;
+			if (!g.componentArgsAreWords[i]) {
+				wide[to - 3] |= 1; // ARG_1_AND_2_ARE_WORDS
+				for (int j = 0; j < 2; ++j) {
+					// (The number of a point has no sign)
+					final int value = g.componentArgsAreXY[i] ? g.compositeData[from++] : g.compositeData[from++] & 0xFF;
+					wide[to++] = (byte) (value >> 8);
+					wide[to++] = (byte) value;
+				}
+				g.componentArgsAreWords[i] = true;
+			}
+		}
+		System.arraycopy(g.compositeData, from, wide, to, g.compositeData.length - from);
+		g.compositeData = Arrays.copyOf(wide, to + g.compositeData.length - from);
 	}
 }

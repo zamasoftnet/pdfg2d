@@ -52,11 +52,13 @@ class SystemCIDIdentityFont extends CIDFont {
 		int glyphCount = text.getGlyphCount();
 		int[] glyphIds = text.getGlyphIds();
 		char[] chars = text.getChars();
-		for (int i = 0; i < glyphCount; ++i) {
+		final byte[] lengths = text.getClusterLengths();
+		for (int i = 0, c = 0; i < glyphCount; ++i) {
 			int gid = glyphIds[i];
 			short nadvance = this.getAdvance(gid);
 			this.advances.set(gid, nadvance);
-			this.unicodes.set(gid, chars[i]);
+			this.unicodes.set(gid, chars[c]);
+			c += lengths[i];
 		}
 	}
 

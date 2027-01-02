@@ -1483,6 +1483,7 @@ symbol-font要素は記号フォント(SymbolまたはZapfDingbats)の設定で�
 | 属性 | 必須 | 説明 |
 | --- | --- | --- |
 | name |  | フォントの別名です。 |
+| line-metrics |  | この名前で呼んだときの、行の高さの寸法です(<a href="#line-metrics">line-metrics</a>)。 |
 
 <p id="admin-config-fonts-unicode-range">letter-fontおよびsymbol-font内のinclude, exclude要素により、 フォントが使用される文字範囲を指定できます<span class="since">2.0.3</span>。 includeにより、フォントが使用される文字範囲を明示することができ、 excludeにより除外する文字範囲を明示することができます。 include, excludeの記述がない場合は、利用可能な全ての文字でフォントが利用されます。</p>
 
@@ -1575,8 +1576,25 @@ cid-keyed-font要素はフォントファイルを使用する代わりに、
 <td class="check" />
 <td>フォント幅情報ファイルです。</td>
 </tr>
+<tr>
+<td>line-metrics</td>
+<td></td>
+<td>行の高さの寸法です(<a href="#line-metrics">line-metrics</a>)。</td>
+</tr>
 </tbody>
 </table>
+
+<p id="line-metrics"><b>line-metrics</b>は、行の高さの指定が無いとき(CSSの<span class="cssprop">line-height</span>が<tt>normal</tt>のとき)に使う寸法です。
+基線から上、基線から下、行と行の間の3つの数を、文字の大きさを1000としてスペース区切りで書きます(例: <tt>line-metrics="859 141 0"</tt>)。
+字の描かれ方と位置は変わりません。</p>
+
+フォントファイルのあるフォントでは、省略するとフォントデータの値を使います(ブラウザーと同じく、OS/2テーブルのUSE_TYPO_METRICSが立っていれば
+sTypoAscender・sTypoDescender・sTypoLineGap、そうでなければhheaテーブルの値)。CID-Keyedフォントで省略すると、上と下の合計が1000になります。
+別名(alias)に書くと、その名前で呼んだときだけの値になります。別のフォントを当てた名前の、行の高さを元のフォントに合わせるのに使います。
+
+WindowsとOfficeのおもなフォント(ＭＳ 明朝・ＭＳ ゴシック、游明朝・游ゴシック、メイリオ、BIZ UD、HG〜、Segoe UI、Calibri、Verdanaなど)の名前は、
+元のフォントの行の高さを覚えています。文書がその名前を指定していてフォントが無いとき、次に選ばれたフォントの行が元のフォントと同じ高さになります。
+別名で当てた場合も同じなので、これらの名前に<b>line-metrics</b>を書く必要はありません。
 
 ###### font-file
 

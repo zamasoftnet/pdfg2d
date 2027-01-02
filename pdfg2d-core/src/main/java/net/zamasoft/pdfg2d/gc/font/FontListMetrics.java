@@ -18,8 +18,7 @@ import net.zamasoft.pdfg2d.font.FontSource;
  * @author MIYABE Tatsuhiko
  * @since 1.0
  */
-public record FontListMetrics(FontMetrics[] metrics, double ascent, double descent, double maxXHeight)
-		implements Serializable {
+public record FontListMetrics(FontMetrics[] metrics, double ascent, double descent) implements Serializable {
 
 	/**
 	 * Creates a new FontListMetrics.
@@ -28,8 +27,7 @@ public record FontListMetrics(FontMetrics[] metrics, double ascent, double desce
 	 */
 	public FontListMetrics(final FontMetrics[] metrics) {
 		this(metrics, primary(metrics) == null ? 0 : primary(metrics).getAscent(),
-				primary(metrics) == null ? 0 : primary(metrics).getDescent(),
-				Arrays.stream(metrics).mapToDouble(FontMetrics::getXHeight).max().orElse(0));
+				primary(metrics) == null ? 0 : primary(metrics).getDescent());
 	}
 
 	/**
@@ -141,6 +139,27 @@ public record FontListMetrics(FontMetrics[] metrics, double ascent, double desce
 	}
 
 	/**
+	 * Returns how far above the baseline the middle of a line of the first available font is.
+	 *
+	 * @return the height of the middle
+	 */
+	public double getMiddle() {
+		final FontMetrics primary = this.getPrimary();
+		return primary == null ? 0 : primary.getMiddle();
+	}
+
+	/**
+	 * Returns the x-height of the first available font, which {@code ex}, {@code vertical-align: middle} and
+	 * line-through take. The largest of the list moved with fallback fonts that draw nothing.
+	 *
+	 * @return the x-height
+	 */
+	public double getXHeight() {
+		final FontMetrics primary = this.getPrimary();
+		return primary == null ? 0 : primary.getXHeight();
+	}
+
+	/**
 	 * Returns the maximum ascent among the fonts.
 	 *
 	 * @return the maximum ascent
@@ -163,12 +182,14 @@ public record FontListMetrics(FontMetrics[] metrics, double ascent, double desce
 	}
 
 	/**
-	 * Returns the maximum x-height among the fonts.
-	 * 
+	 * Returns the maximum x-height among the fonts, which reads every one of them.
+	 *
 	 * @return the maximum x-height
+	 * @deprecated kept for copper3.5, which builds against this source; use {@link #getXHeight}.
 	 */
+	@Deprecated
 	public double getMaxXHeight() {
-		return this.maxXHeight;
+		return Arrays.stream(this.metrics).mapToDouble(FontMetrics::getXHeight).max().orElse(0);
 	}
 
 	@Override
@@ -187,7 +208,6 @@ public record FontListMetrics(FontMetrics[] metrics, double ascent, double desce
 		FontListMetrics that = (FontListMetrics) o;
 		return Double.compare(that.ascent, ascent) == 0 &&
 				Double.compare(that.descent, descent) == 0 &&
-				Double.compare(that.maxXHeight, maxXHeight) == 0 &&
 				Arrays.equals(metrics, that.metrics);
 	}
 
@@ -196,7 +216,6 @@ public record FontListMetrics(FontMetrics[] metrics, double ascent, double desce
 		int result = Arrays.hashCode(metrics);
 		result = 31 * result + Double.hashCode(ascent);
 		result = 31 * result + Double.hashCode(descent);
-		result = 31 * result + Double.hashCode(maxXHeight);
 		return result;
 	}
 }

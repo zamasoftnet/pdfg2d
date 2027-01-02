@@ -68,6 +68,29 @@ public class RasterEffectsSparseBlurTest {
 		}
 	}
 
+	/** Above the widest exact blur three boxes give the same within 3%, for one color and for several. */
+	@Test
+	public void testAWideBlurIsNotConvolved() {
+		final int w = 700, h = 500;
+		final Shape shape = new Rectangle2D.Double(250, 180, 200, 140);
+		for (final double sigma : new double[] { RasterEffects.EXACT_BLUR_SIGMA, 40, 75 }) {
+			final float[] exact = new float[w * h];
+			final int[] src = data(layer(shape, Color.BLACK, w, h));
+			for (int i = 0; i < src.length; ++i) {
+				exact[i] = (src[i] >>> 24) / 255f;
+			}
+			RasterEffects.gaussianBlur(exact, w, h, sigma);
+			final BufferedImage solid = layer(shape, Color.BLACK, w, h);
+			final long work = RasterEffects.blurSolidInPlace(solid, sigma, 0, 0, 0);
+			assertEquals(sigma > RasterEffects.EXACT_BLUR_SIGMA, work == 0, "sigma " + sigma);
+			final int[] one = data(solid), several = data(RasterEffects.blurPremultiplied(layer(shape, Color.BLACK, w, h), sigma));
+			for (int i = 0; i < exact.length; i += 7) {
+				assertEquals(exact[i] * 255, one[i] >>> 24, 255 * .03, "sigma " + sigma);
+				assertEquals(one[i] >>> 24, several[i] >>> 24, 1, "sigma " + sigma);
+			}
+		}
+	}
+
 	@Test
 	public void testSparseBlurOfNoiseConvolvesEverything() {
 		// Nothing is uniform: every pixel is convolved and the result is the full blur's, bit for bit.

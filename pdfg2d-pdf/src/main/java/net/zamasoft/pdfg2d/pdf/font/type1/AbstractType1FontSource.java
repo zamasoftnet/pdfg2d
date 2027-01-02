@@ -6,6 +6,7 @@ import java.util.TreeSet;
 
 import net.zamasoft.pdfg2d.font.AbstractFontSource;
 import net.zamasoft.pdfg2d.font.BBox;
+import net.zamasoft.pdfg2d.font.LineMetrics;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.font.PDFFont;
@@ -137,6 +138,27 @@ public abstract class AbstractType1FontSource extends AbstractFontSource impleme
 
 	public short getDescent() {
 		return this.fontInfo.descent;
+	}
+
+	/**
+	 * An AFM file says nothing of the lines. Those of the fonts that stand for the standard ones elsewhere: Times New Roman,
+	 * Courier New and Arial.
+	 */
+	@Override
+	public LineMetrics getLineMetrics() {
+		final String name = String.valueOf(this.fontInfo.fontName);
+		return name.startsWith("Times") ? new LineMetrics((short) 891, (short) 216, (short) 42)
+				: name.startsWith("Courier") ? new LineMetrics((short) 833, (short) 300, (short) 0)
+						: new LineMetrics((short) 905, (short) 212, (short) 33);
+	}
+
+	/**
+	 * The middle of the capitals. The Ascender and Descender of an AFM file are those of the letters d and p: with them the
+	 * text of a line of Helvetica stood 1/12 em higher than that of the same line in Arial or a Japanese font.
+	 */
+	@Override
+	public double getMiddle() {
+		return this.fontInfo.capHeight / 2.0;
 	}
 
 	public short getStemH() {

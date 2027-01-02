@@ -2,6 +2,8 @@ package net.zamasoft.pdfg2d.pdf.impl;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -9,6 +11,7 @@ import java.awt.image.ColorModel;
 import java.awt.image.Raster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +23,7 @@ import java.util.zip.InflaterInputStream;
 
 import org.junit.jupiter.api.Test;
 
+import net.zamasoft.pdfg2d.gc.image.Image;
 import net.zamasoft.pdfg2d.pdf.gc.PDFGC;
 import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 import net.zamasoft.zstream.io.impl.StreamFragmentedOutput;
@@ -51,6 +55,28 @@ public class ImageFlowIntPixelsTest {
 			}
 		}
 		return image;
+	}
+
+	/** The pixels of a picture that was written are not held until the end of the document (2027-01-02). */
+	@Test
+	public void writtenPicturesAreLetGo() throws Exception {
+		final var builder = new StreamFragmentedOutput(new ByteArrayOutputStream());
+		final var pdf = new PDFWriterImpl(builder, PDFParams.createDefault());
+		for (final boolean generated : new boolean[] { false, true }) {
+			BufferedImage image = randomImage(BufferedImage.TYPE_INT_ARGB, 1);
+			final var held = new WeakReference<>(image);
+			final Image written = generated ? pdf.addGeneratedImage(image) : pdf.addImage(image);
+			assertSame(written, generated ? pdf.addGeneratedImage(image) : pdf.addImage(image));
+			image = null;
+			for (int i = 0; i < 50 && held.get() != null; ++i) {
+				System.gc();
+				Thread.sleep(10);
+			}
+			assertNull(held.get());
+		}
+		pdf.nextPage(100, 100).close();
+		pdf.close();
+		builder.close();
 	}
 
 	private static List<byte[]> imageStreams(final BufferedImage image) throws Exception {

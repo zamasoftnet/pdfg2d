@@ -18,7 +18,7 @@ public class FontMetricsImpl implements FontMetrics {
 
 	protected final FontSource source;
 
-	protected final double size, xheight;
+	protected final double size;
 
 	protected final double ascent, descent;
 
@@ -45,7 +45,6 @@ public class FontMetricsImpl implements FontMetrics {
 		this.direction = fontStyle.getDirection();
 		this.textOrientation = fontStyle.getTextOrientation();
 		this.size = fontStyle.getSize();
-		this.xheight = this.size * this.source.getXHeight() / FontSource.DEFAULT_UNITS_PER_EM;
 
 		final var direction = fontStyle.getDirection();
 		double ascent, descent;
@@ -68,8 +67,10 @@ public class FontMetricsImpl implements FontMetrics {
 			ascent = this.size * afrac;
 			descent = this.size * dfrac;
 		}
-		this.ascent = ascent;
-		this.descent = descent;
+		// The letters scaled to the em are off the middle of the line where the font asks for more than an em: the top of
+		// a character of the Japanese Noto was outside its background. An em around the middle is inside too (2027-01-01).
+		this.ascent = Math.max(ascent, this.size / 2.0 + this.getMiddle());
+		this.descent = Math.max(descent, this.size / 2.0 - this.getMiddle());
 	}
 
 	/**
@@ -105,13 +106,20 @@ public class FontMetricsImpl implements FontMetrics {
 	}
 
 	@Override
+	public double getMiddle() {
+		return this.direction == FontStyle.Direction.TB ? 0 : this.size * this.source.getMiddle() / FontSource.DEFAULT_UNITS_PER_EM;
+	}
+
+	@Override
 	public double getFontSize() {
 		return this.size;
 	}
 
 	@Override
 	public double getXHeight() {
-		return this.xheight;
+		// Asked for, not kept (2027-01-02): a variable font makes an instance of itself to measure its x, and a generic
+		// family lists hundreds of them that draw nothing (366 files and ten seconds for a page of one font)
+		return this.size * this.source.getXHeight() / FontSource.DEFAULT_UNITS_PER_EM;
 	}
 
 	@Override

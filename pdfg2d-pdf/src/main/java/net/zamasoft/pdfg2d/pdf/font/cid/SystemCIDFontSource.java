@@ -227,6 +227,10 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 			LineMetrics lm = this.awtFont.getLineMetrics("Hx", this.getFontRenderContext());
 			this.ascent = (short) lm.getAscent();
 			this.descent = (short) lm.getDescent();
+			if (this.lineMetrics == null) {
+				this.lineMetrics = new net.zamasoft.pdfg2d.font.LineMetrics(this.ascent, this.descent,
+						(short) Math.max(0, lm.getLeading()));
+			}
 		} else {
 			this.ascent = DEFAULT_ASCENT;
 			this.descent = DEFAULT_DESCENT;
@@ -288,6 +292,12 @@ public abstract class SystemCIDFontSource extends AbstractFontSource implements 
 	public synchronized short getAscent() {
 		this.loadMetrics();
 		return this.ascent;
+	}
+
+	@Override
+	public synchronized net.zamasoft.pdfg2d.font.LineMetrics getLineMetrics() {
+		this.loadMetrics();
+		return super.getLineMetrics();
 	}
 
 	public synchronized short getDescent() {

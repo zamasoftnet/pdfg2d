@@ -40,6 +40,15 @@ public interface FontMetrics extends Serializable {
 	public double getDescent();
 
 	/**
+	 * Returns how far above the baseline the middle of a line of this font is ({@link FontSource#getMiddle}).
+	 *
+	 * @return the height of the middle
+	 */
+	public default double getMiddle() {
+		return (this.getAscent() - this.getDescent()) / 2.0;
+	}
+
+	/**
 	 * Returns the advance width of the specified glyph. Includes the
 	 * feature-derived adjustment ({@link #getAdvanceAdjustment(int)}) when the
 	 * implementation carries feature settings.

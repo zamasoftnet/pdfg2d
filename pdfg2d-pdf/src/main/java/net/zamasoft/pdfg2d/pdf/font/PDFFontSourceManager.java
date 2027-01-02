@@ -703,8 +703,13 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 			final List<FontSource> fontList) {
 		final List<FontSource> all = new ArrayList<FontSource>();
 		this.lookup(fontStyle, new FontFamilyList(family), all, false, false);
-		for (final FontSource font : all) {
-			if (!fontList.contains(font)) {
+		addOthers(all, fontList);
+	}
+
+	/** Appends the fonts that the list has not got, in whatever place. */
+	private static void addOthers(final List<FontSource> fonts, final List<FontSource> fontList) {
+		for (final FontSource font : fonts) {
+			if (fontList.stream().noneMatch(had -> StandInFontSource.drawing(had) == StandInFontSource.drawing(font))) {
 				fontList.add(font);
 			}
 		}
@@ -735,11 +740,7 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 		if (uprightVertical(fontStyle)) {
 			final List<FontSource> all = new ArrayList<FontSource>();
 			this.lookup(fontStyle, fontStyle.getFamily(), all, false, false);
-			for (final FontSource font : all) {
-				if (!fontList.contains(font)) {
-					fontList.add(font);
-				}
-			}
+			addOthers(all, fontList);
 		}
 		fonts = fontList.toArray(new FontSource[fontList.size()]);
 		if (this.fontListCache == null) {
@@ -803,46 +804,47 @@ public class PDFFontSourceManager implements FontSourceManager, Closeable {
 
 	protected void lookup(FontStyle fontStyle, FontFamilyList family, List<FontSource> fontList, boolean recurse,
 			boolean verticalOnly) {
+		final StandIns standIns = new StandIns();
 		for (int i = 0; i < family.getLength(); ++i) {
-			FontSource[] fonts;
-			FontFamily entry = family.get(i);
-			String name = entry.getName();
+			final int start = fontList.size();
+			this.lookup(fontStyle, family.get(i), fontList, recurse, verticalOnly);
+			standIns.family(family.get(i), fontList, start);
+		}
+	}
 
-			// Get fonts matching the family name
-			if (entry.isGenericFamily()) {
-				if (recurse) {
-					throw new IllegalStateException("Generic font defined by another generic font");
-				}
-				FontFamilyList gfamily = this.resolveGenericFamily(name, fontStyle.getLang());
-				if (gfamily != null) {
-					this.lookup(fontStyle, gfamily, fontList, true, verticalOnly);
-				}
-				continue;
-			} else {
-				name = FontUtils.normalizeName(name);
-				final List<FaceEntry> faces = this.documentFaces.get(name);
-				if (faces != null) {
-					this.selectFaces(fontStyle, name, faces, fontList, verticalOnly);
-					continue;
-				}
-				fonts = MultimapUtils.get(this.nameToFonts, name);
-				if (fonts == null) {
-					continue;
-				}
+	private void lookup(final FontStyle fontStyle, final FontFamily family, final List<FontSource> fontList,
+			final boolean recurse, final boolean verticalOnly) {
+		// Get fonts matching the family name
+		if (family.isGenericFamily()) {
+			if (recurse) {
+				throw new IllegalStateException("Generic font defined by another generic font");
 			}
+			final FontFamilyList gfamily = this.resolveGenericFamily(family.getName(), fontStyle.getLang());
+			if (gfamily != null) {
+				this.lookup(fontStyle, gfamily, fontList, true, verticalOnly);
+			}
+			return;
+		}
+		final String name = FontUtils.normalizeName(family.getName());
+		final List<FaceEntry> faces = this.documentFaces.get(name);
+		if (faces != null) {
+			this.selectFaces(fontStyle, name, faces, fontList, verticalOnly);
+			return;
+		}
+		final FontSource[] fonts = MultimapUtils.get(this.nameToFonts, name);
+		if (fonts == null) {
+			return;
+		}
 
-			// Match against each condition
-			Object[][] orders = this.score(fontStyle, fonts, name, verticalOnly);
-			if (orders == null) {
-				continue;
-			}
-			Arrays.sort(orders, FONT_COMP);
-			for (int j = 0; j < fonts.length; ++j) {
-				Integer order = (Integer) orders[j][0];
-				if (order != null) {
-					FontSource font = (FontSource) orders[j][1];
-					fontList.add(font);
-				}
+		// Match against each condition
+		final Object[][] orders = this.score(fontStyle, fonts, name, verticalOnly);
+		if (orders == null) {
+			return;
+		}
+		Arrays.sort(orders, FONT_COMP);
+		for (int j = 0; j < fonts.length; ++j) {
+			if (orders[j][0] != null) {
+				fontList.add((FontSource) orders[j][1]);
 			}
 		}
 	}

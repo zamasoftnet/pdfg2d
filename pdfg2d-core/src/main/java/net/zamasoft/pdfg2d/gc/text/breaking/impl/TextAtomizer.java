@@ -100,7 +100,9 @@ public class TextAtomizer implements FilterGlyphHandler {
 	public void glyph(final int charOffset, final char[] ch, final int coff, final byte clen, final int gid) {
 		final char c1 = ch[coff];
 		// The mark does not change the base's line-breaking class (2026-12-27).
-		final char c2 = clen > 1 && Graphemes.joins(c1, ch[coff + 1]) ? c1 : ch[coff + clen - 1];
+		// A mark of direction with no character before it goes with the one behind it (2027-01-01).
+		final char c2 = Graphemes.hidden(c1) ? JOIN_NEXT
+				: clen > 1 && Graphemes.joins(c1, ch[coff + 1]) ? c1 : ch[Graphemes.shownEnd(ch, coff, coff + clen) - 1];
 		// A line can break between a space and a no-break space, not before a word joiner (UAX #14 LB11, LB12a)
 		final boolean bound = this.prevChar == '\u200B' && (c1 == '\u2060' || c1 == '\uFEFF')
 				&& this.rules.atomic(' ', c1);

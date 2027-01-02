@@ -25,6 +25,7 @@ import net.zamasoft.pdfg2d.font.AbstractFontSource;
 import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.font.Font;
 import net.zamasoft.pdfg2d.font.FontSource;
+import net.zamasoft.pdfg2d.font.LineMetrics;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.gc.font.Panose;
 import net.zamasoft.pdfg2d.gc.text.util.TextUtils;
@@ -134,6 +135,9 @@ public class OpenTypeFontSource extends AbstractFontSource {
 		return time;
 	}
 
+	/** The bit of OS/2 fsSelection. */
+	private static final int USE_TYPO_METRICS = 1 << 7;
+
 	protected final File file;
 
 	protected final int index;
@@ -236,9 +240,17 @@ public class OpenTypeFontSource extends AbstractFontSource {
 		}
 
 		{
+			// A font with USE_TYPO_METRICS has the metrics of its lines in OS/2, as browsers read them
 			final var hhea = (HheaTable) ttFont.getTable(Table.HHEA);
-			this.ascent = (short) (hhea.getAscender() * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
-			this.descent = (short) (-hhea.getDescender() * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
+			final var os2 = (Os2Table) ttFont.getTable(Table.OS_2);
+			final boolean typo = (os2.fsSelection() & USE_TYPO_METRICS) != 0;
+			final int ascender = typo ? os2.getTypoAscender() : hhea.getAscender();
+			final int descender = typo ? os2.getTypoDescender() : hhea.getDescender();
+			final int lineGap = typo ? os2.getTypoLineGap() : hhea.getLineGap();
+			this.ascent = (short) (ascender * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
+			this.descent = (short) (-descender * FontSource.DEFAULT_UNITS_PER_EM / this.upm);
+			this.setLineMetrics(new LineMetrics(this.ascent, this.descent,
+					(short) Math.max(0, lineGap * FontSource.DEFAULT_UNITS_PER_EM / this.upm)));
 		}
 
 		final var cmapt = (CmapTable) ttFont.getTable(Table.CMAP);

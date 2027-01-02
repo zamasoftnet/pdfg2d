@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import net.zamasoft.pdfg2d.gc.text.TextRole;
 import net.zamasoft.pdfg2d.pdf.PDFPageOutput;
 import net.zamasoft.pdfg2d.pdf.StructureRef;
+import net.zamasoft.pdfg2d.pdf.form.Appearance;
 import net.zamasoft.pdfg2d.pdf.form.ChoiceField;
 import net.zamasoft.pdfg2d.pdf.params.PDFParams;
 import net.zamasoft.pdfg2d.pdf.params.TaggedParams;
@@ -31,7 +32,7 @@ class LogicalPageTest {
 	void widget() throws Exception {
 		String pdf = PageStrokeTest.pdf(PDFParams.createDefault().withVersion(PDFParams.Version.V_1_3), gc -> {
 			var field = new ChoiceField("x", PageStrokeTest.box(), List.of("A"), "A", false, null, 8, false, false);
-			page(gc).addFormField(field, g -> g.fill(PageStrokeTest.box()));
+			page(gc).addFormField(field, new Appearance(g -> g.fill(PageStrokeTest.box())));
 		});
 		assertTrue(pdf.contains("/AP ") && pdf.contains("/Subtype /Form"), "Missing widget appearance");
 		assertFalse(pdf.contains("/Transparency"), "Widget uses unsupported transparency");

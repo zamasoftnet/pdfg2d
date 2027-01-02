@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import net.zamasoft.pdfg2d.gc.GC;
@@ -21,6 +20,7 @@ import net.zamasoft.pdfg2d.pdf.StructureOrder;
 import net.zamasoft.pdfg2d.pdf.StructureRef;
 import net.zamasoft.pdfg2d.pdf.annot.Annot;
 import net.zamasoft.pdfg2d.pdf.annot.LinkAnnot;
+import net.zamasoft.pdfg2d.pdf.form.Appearance;
 import net.zamasoft.pdfg2d.pdf.form.CheckBoxField;
 import net.zamasoft.pdfg2d.pdf.form.ChoiceField;
 import net.zamasoft.pdfg2d.pdf.form.FormField;
@@ -370,8 +370,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	}
 
 	@Override
-	public void addFormField(final FormField field,
-			final Consumer<GC> appearance) throws IOException {
+	public void addFormField(final FormField field, final Appearance appearance) throws IOException {
 		final var writer = this.getPDFWriterImpl();
 		if (writer.getParams().version().isPdfX()) {
 			throw new UnsupportedOperationException("Form fields are not allowed in PDF/X.");
@@ -397,15 +396,16 @@ class PDFPageOutputImpl extends PDFPageOutput {
 		final var structure = writer.structure;
 		final var structParent = (structure != null) ? structure.associateAnnotation(this, fieldRef) : -1;
 
-		final ObjectRef normal = this.appearance(w, h, appearance);
+		final ObjectRef normal = this.appearance(w, h, appearance == null ? null : appearance.initial());
 		// Checkbox appearance streams are written before the field object.
 		ObjectRef onRef = null, offRef = null;
 		if (field instanceof CheckBoxField cb) {
-			offRef = normal != null && !cb.checked() ? normal
+			final ObjectRef other = this.appearance(w, h, appearance == null ? null : appearance.other());
+			final ObjectRef off = cb.checked() ? other : normal, on = cb.checked() ? normal : other;
+			offRef = off != null ? off
 					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
 			final double i = 3;
-			onRef = normal != null && cb.checked() ? normal
-					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
+			onRef = on != null ? on : writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
 					+ fmt(i) + " " + fmt(i) + " m " + fmt(w - i) + " " + fmt(h - i) + " l "
 					+ fmt(i) + " " + fmt(h - i) + " m " + fmt(w - i) + " " + fmt(i) + " l S Q");
 		}
@@ -472,8 +472,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 	}
 
 	@Override
-	public void addRadioGroup(final RadioGroup group,
-			final BiConsumer<Integer, GC> appearance) throws IOException {
+	public void addRadioGroup(final RadioGroup group, final List<Appearance> appearances) throws IOException {
 		final var writer = this.getPDFWriterImpl();
 		if (writer.getParams().version().isPdfX()) {
 			throw new UnsupportedOperationException("Form fields are not allowed in PDF/X.");
@@ -499,7 +498,7 @@ class PDFPageOutputImpl extends PDFPageOutput {
 
 		int index = 0;
 		for (final var button : group.buttons()) {
-			final int position = index++;
+			final Appearance appearance = appearances == null ? null : appearances.get(index++);
 			final var rect = button.rect();
 			final double llx = rect.getX();
 			final double lly = this.height - (rect.getY() + rect.getHeight());
@@ -510,13 +509,12 @@ class PDFPageOutputImpl extends PDFPageOutput {
 			final var on = (button.onValue() != null && !button.onValue().isEmpty()) ? button.onValue() : "On";
 
 			final boolean selected = on.equals(field.selectedValue);
-			final ObjectRef normal = this.appearance(w, h,
-					appearance == null ? null : gc -> appearance.accept(position, gc));
-			final var offRef = normal != null && !selected ? normal
-					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
+			final ObjectRef normal = this.appearance(w, h, appearance == null ? null : appearance.initial());
+			final ObjectRef other = this.appearance(w, h, appearance == null ? null : appearance.other());
+			final ObjectRef offDrawn = selected ? other : normal, onDrawn = selected ? normal : other;
+			final var offRef = offDrawn != null ? offDrawn : writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S Q");
 			final double i = 3;
-			final var onRef = normal != null && selected ? normal
-					: writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
+			final var onRef = onDrawn != null ? onDrawn : writer.writeAppearanceStream(w, h, "q 1 1 " + fmt(w - 2) + " " + fmt(h - 2) + " re S "
 					+ fmt(i) + " " + fmt(i) + " " + fmt(w - 2 * i) + " " + fmt(h - 2 * i) + " re f Q");
 
 			final var kidRef = writer.xref.nextObjectRef();

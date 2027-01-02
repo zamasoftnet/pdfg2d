@@ -208,6 +208,43 @@ public class PDFGCBlurTest {
 				"the final Do must run with nonstroking alpha 1");
 	}
 
+	/** The pixels of a wide blur are as large as the blur allows; up to there they have the resolution asked for. */
+	@Test
+	public void testAWideBlurHasLargePixels() throws Exception {
+		// { sigma in points, width, height }: 80 x 60 points at 150 dpi, 3 sigma around them
+		for (final double[] test : new double[][] { { 12, 167 + 150, 125 + 150 }, { 100, 26 + 192, 20 + 192 } }) {
+			final var rendered = render(uncompressed(), gc -> {
+				gc.setFillPaint(RGBColor.create(0, 0, 0));
+				return gc.tryFillBlurred(SHAPE, test[0]);
+			});
+			final var mask = imageStreams(rendered.bytes).stream().filter(s -> !s.dictionary.contains("/SMask")).findFirst()
+					.orElseThrow();
+			final int width = entry(mask.dictionary, "Width"), height = entry(mask.dictionary, "Height");
+			assertEquals(test[1], width, 2, mask.dictionary);
+			assertEquals(test[2], height, 2, mask.dictionary);
+			// The middle has what the curve of the blur leaves of the box: for 100 points .311 x .236 of it
+			final int middle = inflate(mask.data)[height / 2 * width + width / 2] & 0xff;
+			assertEquals(test[0] == 100 ? 255 * .311 * .236 : 255 * .999 * .988, middle, 2, "sigma " + test[0]);
+			// and it lies over the middle of the box, give or take a pixel
+			final AffineTransform placed = new AffineTransform();
+			for (final var cm : Pattern.compile("((?:[\\d.-]+ ){6})cm").matcher(pageContent(rendered.bytes).replaceAll("\\s+", " "))
+					.results().toList()) {
+				placed.concatenate(new AffineTransform(
+						Arrays.stream(cm.group(1).split(" ")).mapToDouble(Double::parseDouble).toArray()));
+			}
+			final var box = placed.createTransformedShape(new Rectangle2D.Double(0, 0, 1, 1)).getBounds2D();
+			assertEquals(SHAPE.getCenterX(), box.getCenterX(), box.getWidth() / width, pageContent(rendered.bytes));
+			assertEquals(PAGE_SIZE - SHAPE.getCenterY(), box.getCenterY(), box.getHeight() / height, pageContent(rendered.bytes));
+			assertEquals(SHAPE.getWidth() + 6 * test[0], box.getWidth(), 2 * box.getWidth() / width);
+		}
+	}
+
+	private static int entry(final String dictionary, final String name) {
+		final var match = Pattern.compile("/" + name + "\\s+(\\d+)").matcher(dictionary);
+		assertTrue(match.find(), dictionary);
+		return Integer.parseInt(match.group(1));
+	}
+
 	@Test
 	public void testStateIsRestoredBeforeTheFollowingFill() throws Exception {
 		final var red = RGBColor.create(1, 0, 0);

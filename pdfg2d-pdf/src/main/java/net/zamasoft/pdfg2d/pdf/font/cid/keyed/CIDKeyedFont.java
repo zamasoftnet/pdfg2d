@@ -1,21 +1,20 @@
 package net.zamasoft.pdfg2d.pdf.font.cid.keyed;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
-import java.nio.charset.CharsetEncoder;
 
 import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.gc.GraphicsException;
 import net.zamasoft.pdfg2d.gc.font.FontStyle.Direction;
 import net.zamasoft.pdfg2d.gc.text.GlyphAdvances;
+import net.zamasoft.pdfg2d.gc.text.Graphemes;
 import net.zamasoft.pdfg2d.gc.text.Text;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.PDFFragmentOutput;
 import net.zamasoft.pdfg2d.pdf.PDFGraphicsOutput;
 import net.zamasoft.pdfg2d.pdf.XRef;
 import net.zamasoft.pdfg2d.pdf.font.cid.CIDFont;
+import net.zamasoft.pdfg2d.pdf.font.cid.CIDTable;
 import net.zamasoft.pdfg2d.pdf.font.cid.CIDUtils;
 import net.zamasoft.pdfg2d.pdf.font.cid.CMap;
 import net.zamasoft.pdfg2d.pdf.font.cid.WArray;
@@ -32,14 +31,6 @@ class CIDKeyedFont extends CIDFont {
 		assert cmap != null;
 		this.cmap = cmap;
 	}
-
-	transient private CharsetEncoder charsetEncoder = null;
-
-	transient private CharBuffer cbuff = null;
-
-	private static final int CALLOC = 512;
-
-	transient private ByteBuffer bbuff = null;
 
 	public void drawTo(GC gc, Text text) throws IOException, GraphicsException {
 		assert text.getCharCount() > 0;
@@ -87,34 +78,25 @@ class CIDKeyedFont extends CIDFont {
 		}
 	}
 
+	/**
+	 * Writes the characters themselves, which the character map of the viewer makes glyphs of: for one that it does not have
+	 * the one it is equal to, which the glyph was chosen by ({@code FontManagerImpl}). Not those that show nothing: it has
+	 * none for them, and a viewer draws an empty em and extracts U+FFFD (2027-01-01).
+	 */
 	private void writeByte8(PDFGraphicsOutput out, char[] ch, int off, int len) throws IOException {
-		if (this.charsetEncoder == null) {
-			this.charsetEncoder = this.cmap.getCIDTable().getCharset().newEncoder();
-			this.cbuff = CharBuffer.allocate(CALLOC);
-		}
-		this.charsetEncoder.reset();
-		int buffLen = (int) Math.ceil(len * this.charsetEncoder.maxBytesPerChar());
-		if (this.bbuff == null || this.bbuff.capacity() < buffLen) {
-			this.bbuff = ByteBuffer.allocate(buffLen);
-		}
-		while (len > 0) {
-			this.cbuff.clear();
-			int llen = Math.min(len, CALLOC);
-			for (int i = 0; i < llen; ++i) {
-				char c = ch[i + off];
+		final CIDTable table = this.cmap.getCIDTable();
+		final StringBuilder shown = new StringBuilder(len);
+		final int limit = off + len;
+		for (int i = off; i < limit;) {
+			final int c = Character.codePointAt(ch, i, limit);
+			i += Character.charCount(c);
+			if (!Graphemes.silent(c)) {
 				// Convert NBSP (\u00A0) to space
-				c = (c == '\u00A0') ? '\u0020' : c;
-				this.cbuff.put(c);
+				shown.appendCodePoint(c == '\u00A0' ? ' ' : table.containsChar(c) ? c : Graphemes.standard(c));
 			}
-			len -= llen;
-			off += llen;
-			this.cbuff.flip();
-			this.charsetEncoder.encode(this.cbuff, this.bbuff, len == 0);
 		}
-		this.charsetEncoder.flush(this.bbuff);
-		this.bbuff.flip();
-		out.writeBytes8(this.bbuff.array(), this.bbuff.arrayOffset(), this.bbuff.limit());
-		this.bbuff.clear();
+		final byte[] codes = shown.toString().getBytes(table.getCharset());
+		out.writeBytes8(codes, 0, codes.length);
 	}
 
 	public void writeTo(PDFFragmentOutput out, XRef xref) throws IOException {

@@ -23,9 +23,11 @@ import java.util.logging.Logger;
 import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.gc.font.FontFace;
 import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
+import net.zamasoft.pdfg2d.gc.font.util.FontUtils;
 import net.zamasoft.pdfg2d.pdf.font.cid.CMap;
 import net.zamasoft.pdfg2d.pdf.font.type1.Encoding;
 import net.zamasoft.pdfg2d.pdf.font.type1.GlyphMap;
+import net.zamasoft.pdfg2d.pdf.font.util.MultimapUtils;
 import net.zamasoft.zstream.resolver.Source;
 import net.zamasoft.zstream.resolver.SourceResolver;
 import net.zamasoft.zstream.resolver.composite.CompositeSourceResolver;
@@ -367,6 +369,13 @@ final class FontCatalogBuilder {
 	void register(final FontSource source) {
 		this.allFonts.add(source);
 		FontLoader.add(source, this.nameToFonts);
+	}
+
+	/** Registers a font in the name index, under the given names only. */
+	void registerNames(final FontSource source, final List<String> names) {
+		for (final String name : names) {
+			MultimapUtils.put(this.nameToFonts, FontUtils.normalizeName(name), source);
+		}
 	}
 
 	/**

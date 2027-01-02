@@ -31,6 +31,8 @@ public class FontFace {
 	 * the font's width class instead of the file's OS/2 value (as with weight/style).
 	 */
 	public int widthClass = net.zamasoft.pdfg2d.font.FontSource.NORMAL_WIDTH_CLASS;
+	/** The metrics of a line ({@code line-metrics} of the font settings); null for the font's own. */
+	public net.zamasoft.pdfg2d.font.LineMetrics lineMetrics = null;
 	public UnicodeRangeList unicodeRange = null;
 	public Panose panose = null;
 	public String cmap = null, vcmap = null;

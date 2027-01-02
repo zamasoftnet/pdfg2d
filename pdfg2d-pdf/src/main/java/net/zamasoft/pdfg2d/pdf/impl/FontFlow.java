@@ -14,6 +14,7 @@ import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.pdf.ObjectRef;
 import net.zamasoft.pdfg2d.pdf.font.PDFFont;
 import net.zamasoft.pdfg2d.pdf.font.PDFFontSource;
+import net.zamasoft.pdfg2d.pdf.font.StandInFontSource;
 import net.zamasoft.pdfg2d.pdf.font.cid.embedded.OpenTypeEmbeddedCIDFontSource;
 import net.zamasoft.pdfg2d.pdf.font.cid.embedded.OpenTypeEmbeddedCIDFontSubset;
 
@@ -77,6 +78,9 @@ class FontFlow {
 	 * @throws IOException if an I/O error occurs while creating the font
 	 */
 	public Font useFont(final FontSource source) throws IOException {
+		if (source instanceof final StandInFontSource standIn) {
+			return this.useFont(standIn.getSource());
+		}
 		var font = this.fonts.get(source);
 		if (font != null) {
 			return font;

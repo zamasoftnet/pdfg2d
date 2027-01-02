@@ -176,16 +176,22 @@ public class FontManagerImpl implements FontManager, Closeable {
 			return list;
 		}
 		final FontFamilyList families = fontStyle.getFamily();
+		StandIns standIns = new StandIns();
 		for (int i = 0; i < families.getLength(); ++i) {
+			final int start = list.size();
 			this.localdb.lookupFamily(fontStyle, families.get(i), list);
 			global.lookupFamily(fontStyle, families.get(i), list);
+			standIns.family(families.get(i), list, start);
 		}
 		if (PDFFontSourceManager.uprightVertical(fontStyle)) {
 			// Upright vertical text: every family's vertical sources first, then the horizontal ones, for the
 			// characters none of those has (2026-11-26, PDFFontSourceManager.lookupHorizontalForUpright)
+			standIns = new StandIns();
 			for (int i = 0; i < families.getLength(); ++i) {
+				final int start = list.size();
 				this.localdb.lookupHorizontalForUpright(fontStyle, families.get(i), list);
 				global.lookupHorizontalForUpright(fontStyle, families.get(i), list);
+				standIns.family(families.get(i), list, start);
 			}
 		}
 		return list;
@@ -280,6 +286,12 @@ public class FontManagerImpl implements FontManager, Closeable {
 		private FontStyle fontStyle;
 
 		private FontMetricsImpl fontMetrics = null;
+
+		/** A font that draws a joiner this wide, in ems, only lists it. */
+		private static final double JOINER = .1;
+
+		/** Whether the pending glyph takes no ligature with what follows: a character that shows nothing came between. */
+		private boolean sealed = false;
 
 		private int pgid = -1;
 
@@ -426,12 +438,36 @@ public class FontManagerImpl implements FontManager, Closeable {
 						} else {
 							clusterFont = this.fontForCluster(ch, off + start, clusterEnd - start, word);
 						}
+					} else {
+						// The Greek question mark for a semicolon was a box: no font of the page had it (2027-01-02)
+						final int standard = Graphemes.standard(cc);
+						if (standard != cc && this.fontForCluster(Character.toChars(cc), 0, Character.charCount(cc), -1) < 0) {
+							clusterFont = this.fontForCluster(Character.toChars(standard), 0, Character.charCount(standard), -1);
+							if (clusterFont >= 0) {
+								cc = standard;
+							}
+						}
 					}
+				}
+				// A variation selector, a joiner or a mark of direction changes the glyph before it or shows nothing
+				// (2027-01-01): a font that lists it drew an empty em for it after a letter it has no variant of, another font a
+				// box or a sign of its own, and the letter before it came from that font too
+				final boolean silent = Graphemes.silent(cc), pending = !this.outOfRun && this.gid != -1;
+				final boolean spelling = pending && Graphemes.spells(this.ch[this.len - 1], cc);
+				if (silent && pending && !spelling && this.len + k - start + 1 <= this.ch.length
+						&& !(this.fontMetrics.canDisplay(cc) && this.fontMetrics.getLigature(this.gid, cc) != -1)) {
+					System.arraycopy(ch, off + start, this.ch, this.len, k - start + 1);
+					this.len += k - start + 1;
+					this.sealed |= !Graphemes.selector(cc);
+					continue;
 				}
 				// Invisible characters come from the space font before any font of the list (2026-12-05): Noto Serif and
 				// Noto Sans at the end of the generic chains draw the word joiner as a glyph 0.6em wide, which widened
 				// a book's tate-chu-yoko page numbers ("\2060" before the number) and shrank the number in it
-				final boolean invisible = SpaceCIDFontSource.isInvisible(cc);
+				final boolean invisible = SpaceCIDFontSource.isInvisible(cc)
+						|| silent && !pending || spelling && !(this.fontMetrics.canDisplay(cc)
+								&& this.fontMetrics.getAdvance(this.fontMetrics.getFont().toGID(cc)) < this.fontStyle.getSize() * JOINER)
+						|| cc == 0x200B && (this.outOfRun || !this.fontMetrics.canDisplay(cc));
 				if (invisible) {
 					final FontMetricsImpl space = (FontMetricsImpl) this.fontListMetrics
 							.getFontMetrics(this.fontListMetrics.getLength() - 2);
@@ -442,7 +478,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.fontBound = this.fontListMetrics.getLength() - 2;
 					this.zw = false;
 				}
-				final int selected = clusterFont >= 0 ? clusterFont : k < wordEnd ? wordFont : -1;
+				final int selected = invisible ? -1 : clusterFont >= 0 ? clusterFont : k < wordEnd ? wordFont : -1;
 				if (selected >= 0) {
 					final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(selected);
 					if (metrics != this.fontMetrics) {
@@ -485,6 +521,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 					this.outOfRun = false;
 					this.gid = -1;
 					this.pgid = -1;
+					this.sealed = false;
 					this.len = 0;
 					this.glyphHandler.startTextRun(this.charOffset, this.fontStyle, this.fontMetrics);
 				}
@@ -504,6 +541,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 						}
 						System.arraycopy(ch, k + off, this.ch, 0, count);
 						this.len = (byte) count;
+						this.sealed = false;
 						this.pgid = this.gid;
 						this.gid = (int) (longLig >>> 32);
 						k += count - 1;
@@ -512,10 +550,10 @@ public class FontManagerImpl implements FontManager, Closeable {
 				}
 
 				// Check for ligature
-				int lgid = this.len + k - start + 1 > Math.min(Byte.MAX_VALUE, this.ch.length) ? -1
+				int lgid = this.sealed || this.len + k - start + 1 > Math.min(Byte.MAX_VALUE, this.ch.length) ? -1
 						: form == ArabicJoining.NONE ? this.fontMetrics.getLigature(this.gid, cc)
 								: font.getLigature(this.gid, cc, features);
-				if (lgid == -1 && form != ArabicJoining.NONE && this.len == 1 && this.gid != -1) {
+				if (lgid == -1 && form != ArabicJoining.NONE && !this.sealed && this.len == 1 && this.gid != -1) {
 					// a lam-alef the font gives as a presentation form only
 					lgid = ArabicJoining.lamAlef(font, this.ch[0], this.pendingForm, cc, form, this.fontStyle.getFeatures());
 				}
@@ -530,6 +568,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 					}
 					this.glyphOffset = this.charOffset;
 					this.pendingForm = form;
+					this.sealed = false;
 					this.len = 0;
 					this.zw = (cc >= 0x200B && cc <= 0x200D);
 				}
@@ -573,7 +612,9 @@ public class FontManagerImpl implements FontManager, Closeable {
 			final var metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(font);
 			for (int i = off; i < off + len;) {
 				final int cp = Character.codePointAt(chars, i, off + len);
-				if (!metrics.canDisplay(cp)) {
+				// What shows nothing needs no font, but for the sequences of an emoji font and the variants of a letter
+				if (!metrics.canDisplay(cp) && (i == off || !Graphemes.silent(cp) || Graphemes.selector(cp)
+						|| Character.isExtendedPictographic(Character.codePointAt(chars, off, off + len)))) {
 					return false;
 				}
 				i += Character.charCount(cp);
@@ -603,7 +644,7 @@ public class FontManagerImpl implements FontManager, Closeable {
 				final FontMetricsImpl metrics = (FontMetricsImpl) this.fontListMetrics.getFontMetrics(j);
 				boolean all = true, some = false;
 				for (int i = 0; i < len && (all || !some && !western); ++i) {
-					if (metrics.canDisplay(ch[off + i])) {
+					if (metrics.canDisplay(ch[off + i]) || i > 0 && Graphemes.silent(ch[off + i])) {
 						some = true;
 					} else {
 						all = false;

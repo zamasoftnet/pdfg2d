@@ -1023,7 +1023,9 @@ public class PDFGC implements GC, Closeable {
 		if (!Double.isFinite(singularValue) || !(singularValue > 0)) {
 			return false;
 		}
-		final double localScale = (this.getPdfWriter().getParams().blurRasterDpi() / 72.0) * singularValue;
+		// A wide blur has nothing that the pixels of the resolution asked for would show: they are made larger
+		final double localScale = Math.min((this.getPdfWriter().getParams().blurRasterDpi() / 72.0) * singularValue,
+				sigma > 0 ? RasterEffects.EXACT_BLUR_SIGMA / sigma : Double.POSITIVE_INFINITY);
 		final double pixelSigma = sigma * localScale;
 		final double radius = 3 * pixelSigma;
 		if (!Double.isFinite(localScale) || !(localScale > 0)

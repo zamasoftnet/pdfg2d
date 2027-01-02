@@ -1177,11 +1177,15 @@ public class PDFWriterImpl implements PDFWriter, FontStore {
 	 * {@link #close()}: the painters may use fonts, which are subset later.
 	 */
 	private void paintDeferredForms() throws IOException {
-		if (this.deferredForms == null) {
-			return;
+		// A form can ask for another one (2027-01-01: that one was never written)
+		while (this.deferredForms != null) {
+			final var forms = this.deferredForms;
+			this.deferredForms = null;
+			this.paintDeferredForms(forms);
 		}
-		final var forms = this.deferredForms;
-		this.deferredForms = null;
+	}
+
+	private void paintDeferredForms(final List<DeferredForm> forms) throws IOException {
 		final var objectsFlow = this.objectsFlow;
 		for (final var form : forms) {
 			objectsFlow.startObject(form.ref());

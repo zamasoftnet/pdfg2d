@@ -131,6 +131,27 @@ public interface FontSource extends Serializable {
 	public short getDescent();
 
 	/**
+	 * Returns what the font asks for the height of a line. Its ascent and descent are the font's, except where the font is
+	 * used in place of another.
+	 *
+	 * @return the metrics of a line
+	 */
+	public default LineMetrics getLineMetrics() {
+		return new LineMetrics(this.getAscent(), this.getDescent(), (short) 0);
+	}
+
+	/**
+	 * Returns how far above the baseline the middle of a line of this font is, in 1/1000 em. Half of the line-height is
+	 * above it and half below. The ascent and the descent of many fonts take more than an em together (1.45 em in the
+	 * Japanese Noto), so the middle cannot be told from those scaled to the em.
+	 *
+	 * @return the height of the middle
+	 */
+	public default double getMiddle() {
+		return (this.getAscent() - this.getDescent()) / 2.0;
+	}
+
+	/**
 	 * Returns the horizontal stem width.
 	 * 
 	 * @return the horizontal stem width

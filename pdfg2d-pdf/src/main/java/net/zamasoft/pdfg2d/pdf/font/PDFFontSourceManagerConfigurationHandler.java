@@ -3,7 +3,9 @@ package net.zamasoft.pdfg2d.pdf.font;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.TreeSet;
@@ -16,6 +18,7 @@ import org.xml.sax.helpers.DefaultHandler;
 
 import net.zamasoft.pdfg2d.font.FontSource;
 import net.zamasoft.pdfg2d.font.FontSourceWrapper;
+import net.zamasoft.pdfg2d.font.LineMetrics;
 import net.zamasoft.pdfg2d.gc.font.FontFace;
 import net.zamasoft.pdfg2d.gc.font.FontFamily;
 import net.zamasoft.pdfg2d.gc.font.FontFamilyList;
@@ -55,6 +58,9 @@ class PDFFontSourceManagerConfigurationHandler extends DefaultHandler {
 
 	private PdfFontSourceWrapper[] fontSources;
 
+	/** The aliases of the present font that have metrics of a line of their own. */
+	private final Map<LineMetrics, List<String>> standIns = new LinkedHashMap<>();
+
 	/** Execution side (I/O, parsing, registration). Also owns the collections of constructed results. */
 	final FontCatalogBuilder catalog;
 
@@ -73,7 +79,7 @@ class PDFFontSourceManagerConfigurationHandler extends DefaultHandler {
 	private static String toScanKey(final Attributes atts) {
 		return String.join(" ", String.valueOf(atts.getValue("types")), String.valueOf(atts.getValue("name")),
 				String.valueOf(atts.getValue("italic")), String.valueOf(atts.getValue("weight")),
-				String.valueOf(atts.getValue("panose")));
+				String.valueOf(atts.getValue("panose")), String.valueOf(atts.getValue("line-metrics")));
 	}
 
 	private static PdfFontSourceWrapper[] wrap(final List<FontSource> sources) {
@@ -188,6 +194,13 @@ class PDFFontSourceManagerConfigurationHandler extends DefaultHandler {
 			if (qName.equals("alias")) {
 				// alias
 				String name = atts.getValue("name");
+				final String given = atts.getValue("line-metrics");
+				final LineMetrics lineMetrics = given != null ? LineMetrics.parse(given) : WindowsFonts.lineMetrics(name);
+				if (lineMetrics != null) {
+					// The name of a font this one stands for, whose lines have another height
+					this.standIns.computeIfAbsent(lineMetrics, key -> new ArrayList<>()).add(name);
+					return;
+				}
 				for (int i = 0; i < this.fontSources.length; ++i) {
 					this.fontSources[i].addAliase(name);
 				}
@@ -219,7 +232,12 @@ class PDFFontSourceManagerConfigurationHandler extends DefaultHandler {
 			}
 			for (int i = 0; i < this.fontSources.length; ++i) {
 				this.catalog.register(this.fontSources[i]);
+				for (final Map.Entry<LineMetrics, List<String>> standIn : this.standIns.entrySet()) {
+					this.catalog.registerNames(new StandInFontSource(this.fontSources[i], standIn.getKey()),
+							standIn.getValue());
+				}
 			}
+			this.standIns.clear();
 			this.fontSources = null;
 		} else if (qName.equals("encodings") || qName.equals("core-fonts") || qName.equals("cmaps")
 				|| qName.equals("cid-fonts") || qName.equals("generic-fonts")) {

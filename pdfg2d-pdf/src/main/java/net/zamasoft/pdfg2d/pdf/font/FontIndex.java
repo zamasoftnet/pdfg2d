@@ -22,6 +22,7 @@ import java.util.logging.Logger;
 
 import net.zamasoft.pdfg2d.font.BBox;
 import net.zamasoft.pdfg2d.font.FontSource;
+import net.zamasoft.pdfg2d.font.LineMetrics;
 import net.zamasoft.pdfg2d.font.otf.OpenTypeFontSource;
 import net.zamasoft.pdfg2d.font.table.GenericCmapFormat;
 import net.zamasoft.pdfg2d.font.table.UvsCmapFormat;
@@ -71,8 +72,9 @@ public final class FontIndex {
 	 * Added two bytes for wght to each record (0 means unpinned).
 	 * 6: discards the cmaps stored by old indexes (2026-12-24). The format 4 reader gave a glyph shared by several
 	 * characters to the first of them only, so the stored cmaps lack characters that the fonts have.
+	 * 7: records the metrics of a line, and the ascent and descent of fonts with USE_TYPO_METRICS are those of OS/2 (2027-01-02).
 	 */
-	private static final int VERSION = 6;
+	private static final int VERSION = 7;
 
 	private static final int SUBTYPE_EMBEDDED = 0;
 	private static final int SUBTYPE_CID_IDENTITY = 1;
@@ -110,6 +112,7 @@ public final class FontIndex {
 		final short upm;
 		final BBox bbox;
 		final short ascent, descent, spaceAdvance;
+		final LineMetrics lineMetrics;
 		final GenericCmapFormat cmap;
 		final UvsCmapFormat uvsCmap;
 		/** Pinned wght coordinate for a variable font copy, or 0 otherwise (2026-10-04). */
@@ -118,7 +121,7 @@ public final class FontIndex {
 		SourceRecord(final int subtype, final Direction direction, final int ttcIndex, final String fontName,
 				final String[] aliases, final boolean italic, final Weight weight, final int widthClass,
 				final Panose panose, final short upm, final BBox bbox, final short ascent, final short descent,
-				final short spaceAdvance, final GenericCmapFormat cmap, final UvsCmapFormat uvsCmap, final int wght) {
+				final LineMetrics lineMetrics, final short spaceAdvance, final GenericCmapFormat cmap, final UvsCmapFormat uvsCmap, final int wght) {
 			this.subtype = subtype;
 			this.direction = direction;
 			this.ttcIndex = ttcIndex;
@@ -132,6 +135,7 @@ public final class FontIndex {
 			this.bbox = bbox;
 			this.ascent = ascent;
 			this.descent = descent;
+			this.lineMetrics = lineMetrics;
 			this.spaceAdvance = spaceAdvance;
 			this.cmap = cmap;
 			this.uvsCmap = uvsCmap;
@@ -243,13 +247,14 @@ public final class FontIndex {
 		final BBox bbox = new BBox(in.readShort(), in.readShort(), in.readShort(), in.readShort());
 		final short ascent = in.readShort();
 		final short descent = in.readShort();
+		final LineMetrics lineMetrics = new LineMetrics(in.readShort(), in.readShort(), in.readShort());
 		final short spaceAdvance = in.readShort();
 		final GenericCmapFormat cmap = cmapPool[in.readUnsignedShort()];
 		final int uvsIndex = in.readShort();
 		final UvsCmapFormat uvsCmap = uvsIndex < 0 ? null : uvsPool[uvsIndex];
 		final int wght = in.readUnsignedShort();
 		return new SourceRecord(subtype, direction, ttcIndex, fontName, aliases, italic, weight, widthClass, panose,
-				upm, bbox, ascent, descent, spaceAdvance, cmap, uvsCmap, wght);
+				upm, bbox, ascent, descent, lineMetrics, spaceAdvance, cmap, uvsCmap, wght);
 	}
 
 	/**
@@ -279,6 +284,7 @@ public final class FontIndex {
 			};
 			// Restore width class through a setter without adding reconstruction constructor arguments (2026-08-29).
 			source.setWidthClass(r.widthClass);
+			source.setLineMetrics(r.lineMetrics);
 			if (r.wght != 0) {
 				source.setVariation(Map.of("wght", (double) r.wght));
 			}
@@ -327,7 +333,7 @@ public final class FontIndex {
 			records.add(new SourceRecord(subtype, ot.getDirection(), ot.getIndex(), ot.getFontName(),
 					ot.getAliases(), ot.isItalic(), ot.getWeight(), ot.getWidthClass(), ot.getPanose(),
 					ot.getUnitsPerEm(), ot.getBBox(),
-					ot.getAscent(), ot.getDescent(), ot.getSpaceAdvance(), ot.getCmapFormat(),
+					ot.getAscent(), ot.getDescent(), ot.getLineMetrics(), ot.getSpaceAdvance(), ot.getCmapFormat(),
 					ot.getUvsCmapFormat(), wght));
 		}
 		this.pathToEntry.put(fontFile.getPath(),
@@ -453,6 +459,9 @@ public final class FontIndex {
 		out.writeShort(r.bbox.ury());
 		out.writeShort(r.ascent);
 		out.writeShort(r.descent);
+		out.writeShort(r.lineMetrics.ascent());
+		out.writeShort(r.lineMetrics.descent());
+		out.writeShort(r.lineMetrics.gap());
 		out.writeShort(r.spaceAdvance);
 		out.writeShort(cmapPoolIndex);
 		out.writeShort(uvsPoolIndex);

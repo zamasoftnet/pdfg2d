@@ -4,11 +4,11 @@ import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.util.function.BiConsumer;
+import java.util.List;
 import java.util.function.Consumer;
 
-import net.zamasoft.pdfg2d.gc.GC;
 import net.zamasoft.pdfg2d.pdf.annot.Annot;
+import net.zamasoft.pdfg2d.pdf.form.Appearance;
 import net.zamasoft.pdfg2d.pdf.form.FormField;
 import net.zamasoft.pdfg2d.pdf.form.RadioGroup;
 import net.zamasoft.pdfg2d.util.ReadingOrder;
@@ -227,8 +227,7 @@ public abstract class PDFPageOutput extends PDFGraphicsOutput {
 	}
 
 	/** An initial appearance keeps the laid-out value editable without printing it twice (2026-12-27). */
-	public void addFormField(final FormField field,
-			final Consumer<GC> appearance) throws IOException {
+	public void addFormField(final FormField field, final Appearance appearance) throws IOException {
 	}
 
 	/**
@@ -249,8 +248,7 @@ public abstract class PDFPageOutput extends PDFGraphicsOutput {
 		this.addRadioGroup(group, null);
 	}
 
-	/** Each radio widget has its own initial drawing and clip (2026-12-27). */
-	public void addRadioGroup(final RadioGroup group,
-			final BiConsumer<Integer, GC> appearance) throws IOException {
+	/** Each radio widget has its own drawings and clip (2026-12-27), in the order of the buttons. */
+	public void addRadioGroup(final RadioGroup group, final List<Appearance> appearances) throws IOException {
 	}
 }
